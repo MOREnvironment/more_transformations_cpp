@@ -1,0 +1,168 @@
+# more_transformations_cpp
+
+### Coordinate Frame and Attitude Transformations for Marine Robotics, in C++
+
+### C++17 · Eigen 3.4 · header-only · CMake 3.16 or newer · ROS 2 Jazzy and Lyrical (colcon) or plain CMake
+
+### Tested On: [Ubuntu 24.04 LTS Noble Numbat](https://releases.ubuntu.com/noble/), g++ 13, float and double (CI)
+
+
+`more_transformations_cpp` is the C++ form of the Python library
+[more_transformations](https://github.com/MOREnvironment/more_transformations): the same modules, function names,
+argument order, conventions and defaults, for the frame, attitude and geodetic conversions that marine robots need.
+It follows Fossen (2011), *Handbook of Marine Craft Hydrodynamics and Motion Control*, and every function cites the
+equations it implements (source, equation, page) in its comment. Every function is a template on the scalar
+(`float` or `double`) and is tested against the Python library on generated vectors.
+
+## 📚 Table of Contents
+
+   * [Installing](#️-installing)
+   * [Requirements](#-requirements)
+   * [Quick Start](#-quick-start)
+   * [Modules](#-modules)
+   * [Conventions](#-conventions)
+   * [Marine and Robotics Frames](#-marine-and-robotics-frames)
+   * [Agreement with Python](#-agreement-with-python)
+   * [Tests](#-tests)
+   * [References](#-references)
+   * [License](#️-license)
+   * [Credits](#-credits)
+
+## ⚙️ Installing
+
+Plain CMake:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build && ctest --test-dir build
+cmake --install build --prefix /usr/local
+```
+
+In a ROS 2 workspace, clone into `src/` and build with `colcon build`; `package.xml` declares the package
+`more_transformations_cpp` (build type `cmake`).
+
+In a consumer:
+
+```cmake
+find_package(more_transformations_cpp 1 REQUIRED)
+target_link_libraries(my_target PRIVATE more_transformations::more_transformations)
+```
+
+Pin a release tag. The C++ version is the version of the Python library it mirrors.
+
+## 📋 Requirements
+
+| Package | Version | Note |
+| :--- | :---: | :--- |
+| C++ | 17 | g++ 13 in CI |
+| Eigen | ≥ 3.4 | `libeigen3-dev` (Ubuntu 24.04, ROS 2 Jazzy) |
+| CMake | ≥ 3.16 | |
+| GoogleTest | | tests only (`libgtest-dev`) |
+
+## 🚀 Quick Start
+
+```cpp
+#include <more_transformations/more_transformations.hpp>
+
+namespace mt = more_transformations;
+
+// Attitude: ZYX Euler angles [rad], BODY -> NED
+const Eigen::Matrix3d R = mt::euler::R_bn(0.1, -0.05, M_PI / 2);
+const Eigen::Vector3d v_ned = mt::euler::body_to_ned(Eigen::Vector3d(1.0, 0.0, 0.0), 0.1, -0.05, M_PI / 2);
+const mt::Quat<double> q = mt::quaternion::from_euler(0.1, -0.05, M_PI / 2);   // (w, x, y, z)
+const auto [phi, theta, psi] = mt::quaternion::to_euler(q);
+
+// Angles: (-pi, pi], degrees by option
+const double e = mt::angles::ssa(3.5);
+const double heading = mt::angles::wrap_0_2pi(-90.0, mt::Unit::deg);           // 270
+
+// ROS: geometry_msgs order (x, y, z, w), or any type with members x, y, z, w
+const auto q_wxyz = mt::quaternion::from_xyzw(msg.pose.orientation);
+mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
+```
+
+## 🧩 Modules
+
+| Module | Contents | Status |
+| :--- | :--- | :---: |
+| `angles` | `ssa` (−π, π], `wrap_0_2pi` [0, 2π), `unwrap`, weighted `circular_mean`, `course_of`, `bearing_and_range`, flow angles, azimuth and elevation, `path_error`, planar `destination` | planned |
+| `rotations` | `Rx`, `Ry`, `Rz`, `skew`, `vex`, `H_matrix`, SO(3) exp/log (`from_rotation_vector`, `to_rotation_vector`), `angle_axis`, `normalize` | planned |
+| `euler` | ZYX Euler angles: `R_bn`, `R_nb`, `from_R_bn`, `body_to_ned`, `T_euler`, `J_body_to_eta`, kinematics, rotation-matrix integration, Jacobians, relative velocity | planned |
+| `quaternion` | unit quaternions (w, x, y, z): algebra, rotation matrices, Euler conversion, kinematics, integration, slerp, mean, attitude error, Gibbs vectors, ROS (x, y, z, w) order | planned |
+| `frames` | NED/FRD ↔ ENU/FLU and any right-handed triad | planned |
+| `linalg`, `pose`, `rigid_body` | covariance transform, poses (p, R), lever-arm transfer | planned |
+| `ecef`, `flat_earth`, `geodesic`, `utm` | WGS-84 geodesy, Karney (2013) geodesic, UTM (Snyder 1987) | planned |
+| `magnetic`, `geoid` | World Magnetic Model 2025, EGM96 undulation | planned |
+| `attitude_determination` | QUEST, static roll/pitch/yaw, tilt-compensated heading | planned |
+
+## 📐 Conventions
+
+- Angles are in radians, except in the geodetic modules, where `Unit::deg` is the default, as in Python.
+- Angles are wrapped to (−π, π]: π is included, −π is not. Bearings are signed by default; `Wrap::positive` gives
+  [0, 2π).
+- NED (z down) and BODY (forward, starboard, down); `R_bn` maps BODY → NED. Euler angles are ZYX.
+- Quaternions are `Eigen::Matrix<S, 4, 1>` in the order (w, x, y, z) (`mt::Quat<S>`). `Eigen::Quaternion` is not
+  taken by the API (its storage is (x, y, z, w)); `quaternion::to_eigen` and `from_eigen` convert.
+- Every Python string option is an `enum class` with the Python default: `Unit::rad`/`deg`, `Frame::NED`/`ENU`,
+  `Body::FRD`/`FLU`, `Wrap::signed_`/`positive`.
+- Vectors and matrices are taken as any Eigen expression of the right size; a wrong fixed size does not compile, a
+  wrong dynamic size throws `std::invalid_argument`.
+- Invalid input throws `std::invalid_argument` (Python `ValueError`); a failed numerical method or a value outside a
+  function's domain throws `std::domain_error`. Functions without a check are `noexcept`.
+- Several results are small structs with the Python names in the Python order, for structured bindings:
+  `auto [bearing, range] = mt::angles::bearing_and_range(p, p0);`.
+
+## 🧭 Marine and Robotics Frames
+
+Marine work uses NED and a forward-starboard-down body (FRD); ROS uses ENU and forward-left-up (FLU), as in
+REP-103. The functions here work in NED/FRD; ROS quaternions are reordered with `quaternion::to_xyzw` and
+`from_xyzw`, and the frame conversions come with the `frames` module.
+
+## 🔁 Agreement with Python
+
+`tools/generate_vectors.py` imports the installed Python library (from a release, never a path) and writes
+`tests/data/<module>.csv`: fixed cases, the boundary cases of the Python tests and seeded random cases, for every
+public function. The tests compare each C++ function with them: in double to `1e-12 (1 + |r|)` per element, in
+float to `1e-5 (1 + |r|)` on the rows that are well conditioned at single precision (marked by the generator).
+
+```bash
+python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.0.0
+/tmp/vectors/bin/python -I tools/generate_vectors.py
+```
+
+## 🧪 Tests
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMORE_TRANSFORMATIONS_WERROR=ON
+cmake --build build && ctest --test-dir build --output-on-failure
+```
+
+GoogleTest, one test file per module, every test for `float` and `double`.
+
+## 🧾 References
+
+- Fossen, T. I. (2011). *Handbook of Marine Craft Hydrodynamics and Motion Control*. Wiley.
+- Fossen, T. I. (2021). *Handbook of Marine Craft Hydrodynamics and Motion Control* (2nd ed.). Wiley.
+- Groves, P. D. (2013). *Principles of GNSS, Inertial, and Multisensor Integrated Navigation Systems* (2nd ed.). Artech House.
+- Mardia, K. V. and Jupp, P. E. (2000). *Directional Statistics*. Wiley.
+- Solà, J. (2017). Quaternion kinematics for the error-state Kalman filter. arXiv:1711.02508.
+- Shoemake, K. (1985). Animating rotation with quaternion curves. *SIGGRAPH Computer Graphics*, 19(3), 245–254.
+- Markley, F. L., Cheng, Y., Crassidis, J. L. and Oshman, Y. (2007). Averaging quaternions. *Journal of Guidance, Control, and Dynamics*, 30(4), 1193–1197.
+- Breivik, M. and Fossen, T. I. (2005). Principles of guidance-based path following in 2D and 3D. *Proc. 44th IEEE CDC-ECC*.
+- Foote, T. and Purvis, M. (2010). REP-103, *Standard Units of Measure and Coordinate Conventions*. [ros.org/reps/rep-0103](https://www.ros.org/reps/rep-0103.html)
+
+## ⚖️ License
+
+Apache License 2.0, see [LICENSE](LICENSE).
+
+## 📝 Credits
+
+Academic Title | Author | GitHub | e-mail | Organization
+| :--- | :---: | :---: | :---: | :---:
+PhD Candidate | Enio Krizman | [@kr1zzo](https://github.com/kr1zzo) | enio.krizman@ntnu.no / krizman.enio@outlook.com | NTNU
+
+#### [&copy; Centre of Excellence in Maritime Robotics and Technologies for Sustainable Blue Economy, 2026.](https://marble.eu/)
+<img src="assets/marble.png" alt="MARBLE" width="250"/>
+
+#### [&copy; Norwegian University of Science and Technology, Department of Marine Technology, 2026.](https://www.ntnu.no/imt)
+<img src="assets/ntnu.png" alt="NTNU" width="240"/>

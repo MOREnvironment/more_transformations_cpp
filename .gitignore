@@ -1,0 +1,5 @@
+build/
+install/
+log/
+prefix/
+__pycache__/

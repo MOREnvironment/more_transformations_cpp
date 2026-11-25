@@ -1,0 +1,95 @@
+name: Library CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    name: Ubuntu 24.04, g++ (float and double)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++ cmake libeigen3-dev libgtest-dev
+      - name: Configure
+        run: cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DMORE_TRANSFORMATIONS_WERROR=ON
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install and build a consumer with find_package
+        run: |
+          cmake --install build --prefix "$PWD/prefix"
+          mkdir -p consumer
+          cat > consumer/CMakeLists.txt <<'EOF'
+          cmake_minimum_required(VERSION 3.16)
+          project(consumer LANGUAGES CXX)
+          find_package(more_transformations_cpp 1 REQUIRED)
+          add_executable(consumer main.cpp)
+          target_link_libraries(consumer PRIVATE more_transformations::more_transformations)
+          EOF
+          cat > consumer/main.cpp <<'EOF'
+          #include <more_transformations/more_transformations.hpp>
+          int main() {
+            namespace mt = more_transformations;
+            const auto q = mt::quaternion::from_euler(0.1, 0.2, 0.3);
+            const auto e = mt::quaternion::to_euler(q);
+            return std::abs(mt::angles::ssa(e.psi - 0.3)) < 1e-12 ? 0 : 1;
+          }
+          EOF
+          cmake -S consumer -B consumer/build -DCMAKE_PREFIX_PATH="$PWD/prefix"
+          cmake --build consumer/build
+          ./consumer/build/consumer
+
+  ros:
+    name: ROS 2 Jazzy, colcon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/more_transformations_cpp
+      - name: Install the dependencies
+        run: |
+          apt-get update
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths src --ignore-src -y --rosdistro jazzy
+      - name: Build and test
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release -DMORE_TRANSFORMATIONS_WERROR=ON
+          colcon test --event-handlers console_direct+
+          colcon test-result --verbose
+
+  vectors:
+    name: Test vectors agree with the Python release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Regenerate the vectors from the release of the same version
+        run: |
+          python -m venv /tmp/vectors
+          /tmp/vectors/bin/pip install "more-transformations==$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' package.xml)"
+          /tmp/vectors/bin/python -I tools/generate_vectors.py
+          git diff --exit-code -- tests/data

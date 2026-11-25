@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>more_transformations_cpp</name>
+  <version>1.0.0</version>
+  <description>Coordinate frame and attitude transformations for marine robotics (header-only C++17, Eigen).</description>
+  <maintainer email="enio.krizman@ntnu.no">Enio Krizman</maintainer>
+  <license>Apache-2.0</license>
+  <url type="repository">https://github.com/MOREnvironment/more_transformations_cpp</url>
+  <author email="enio.krizman@ntnu.no">Enio Krizman</author>
+
+  <buildtool_depend>cmake</buildtool_depend>
+  <depend>eigen</depend>
+  <test_depend>gtest</test_depend>
+
+  <export>
+    <build_type>cmake</build_type>
+  </export>
+</package>
