@@ -1,0 +1,174 @@
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+#include <gtest/gtest.h>
+
+#include "more_transformations/constants.hpp"
+#include "more_transformations/ecef.hpp"
+#include "vectors.hpp"
+
+namespace ecef = more_transformations::ecef;
+namespace constants = more_transformations::constants;
+using more_transformations::Mat3;
+using more_transformations::Unit;
+using more_transformations::Vec3;
+using more_transformations::Wrap;
+
+namespace {
+
+template <class S>
+mt_test::Table<S> table() {
+  using mt_test::out;
+  using A = mt_test::Args<S>;
+  auto unit = [](const A& a) { return a.geodetic_unit(); };
+  // the optional tolerance of the three functions that iterate: Python's default (1e-12) unless the row has one
+  auto tol = [](const A& a) {
+    return a.has("tol") ? static_cast<S>(a.num("tol", 0.0)) : more_transformations::detail::rounding_tol<S>(1e-12);
+  };
+  auto wrap = [](const A& a) { return a.wrap(); };
+  return {
+      {"llh_to_ecef", [=](const A& a) { return out(ecef::llh_to_ecef(a.s(0), a.s(1), a.s(2), unit(a))); }},
+      {"ecef_to_llh",
+       [=](const A& a) {
+         const auto r = ecef::ecef_to_llh(a.s(0), a.s(1), a.s(2), tol(a), unit(a));
+         return out(r.lat, r.lon, r.h);
+       }},
+      {"R_ecef_ned", [=](const A& a) { return out(ecef::R_ecef_ned(a.s(0), a.s(1), unit(a))); }},
+      {"R_ned_ecef", [=](const A& a) { return out(ecef::R_ned_ecef(a.s(0), a.s(1), unit(a))); }},
+      {"ecef_to_ned",
+       [=](const A& a) { return out(ecef::ecef_to_ned(a.s(0), a.s(1), a.s(2), a.s(3), a.s(4), a.s(5), unit(a))); }},
+      {"ned_to_ecef",
+       [=](const A& a) { return out(ecef::ned_to_ecef(a.s(0), a.s(1), a.s(2), a.s(3), a.s(4), a.s(5), unit(a))); }},
+      {"llh_to_ned",
+       [=](const A& a) { return out(ecef::llh_to_ned(a.s(0), a.s(1), a.s(2), a.s(3), a.s(4), a.s(5), unit(a))); }},
+      {"ned_to_llh",
+       [=](const A& a) {
+         const auto r = ecef::ned_to_llh(a.s(0), a.s(1), a.s(2), a.s(3), a.s(4), a.s(5), tol(a), unit(a));
+         return out(r.lat, r.lon, r.h);
+       }},
+      {"llh_to_enu",
+       [=](const A& a) { return out(ecef::llh_to_enu(a.s(0), a.s(1), a.s(2), a.s(3), a.s(4), a.s(5), unit(a))); }},
+      {"enu_to_llh",
+       [=](const A& a) {
+         const auto r = ecef::enu_to_llh(a.s(0), a.s(1), a.s(2), a.s(3), a.s(4), a.s(5), tol(a), unit(a));
+         return out(r.lat, r.lon, r.h);
+       }},
+      {"bearing_and_range",
+       [=](const A& a) {
+         const auto r = ecef::bearing_and_range(a.s(0), a.s(1), a.s(2), a.s(3), unit(a), wrap(a));
+         return out(r.bearing, r.range);
+       }},
+      {"geocentric_latitude",
+       [=](const A& a) {
+         return out(a.count() > 1 ? ecef::geocentric_latitude(a.s(0), a.s(1), unit(a))
+                                  : ecef::geocentric_latitude(a.s(0), S(0), unit(a)));
+       }},
+      {"gravity", [=](const A& a) { return out(ecef::gravity(a.s(0), unit(a))); }},
+      {"earth_rate_ned", [=](const A& a) { return out(ecef::earth_rate_ned(a.s(0), unit(a))); }},
+      {"radii_of_curvature",
+       [=](const A& a) {
+         const auto r = ecef::radii_of_curvature(a.s(0), unit(a));
+         return out(r.Rn, r.Rm);
+       }},
+  };
+}
+
+template <class S>
+class Ecef : public ::testing::Test {};
+TYPED_TEST_SUITE(Ecef, mt_test::Scalars);
+
+template <class S>
+constexpr S eps() {
+  return std::numeric_limits<S>::epsilon();
+}
+
+}  // namespace
+
+TYPED_TEST(Ecef, AgreeWithPython) { mt_test::run_vectors<TypeParam>("ecef", table<TypeParam>()); }
+
+TYPED_TEST(Ecef, EquatorAndPoleClosedForms) {
+  using S = TypeParam;
+  const Vec3<S> eq = ecef::llh_to_ecef(S(0), S(0), S(0));
+  EXPECT_EQ(eq(0), S(constants::WGS84_A));
+  EXPECT_EQ(eq(1), S(0));
+  EXPECT_EQ(eq(2), S(0));
+  const Vec3<S> pole = ecef::llh_to_ecef(S(90), S(0), S(0));
+  const double single = std::is_same<S, float>::value ? 1.0 : 0.0;
+  EXPECT_NEAR(pole(0), S(0), S(single ? 1.0 : 1e-6));  // cos(pi/2) is 6e-17 (binary32: -4e-8), times 6.4e6 m
+  EXPECT_NEAR(pole(2), S(constants::WGS84_B), S(single ? 1.0 : 1e-6));
+}
+
+TYPED_TEST(Ecef, RoundTripsAndTheDirectionOfNorth) {
+  using S = TypeParam;
+  const S tol_m = std::is_same<S, float>::value ? S(8) : S(1e-6);
+  const S lat0 = S(63.4), lon0 = S(10.4), h0 = S(20);
+  const Vec3<S> ned(S(1000), S(-500), S(30));
+  const auto llh = ecef::ned_to_llh(ned(0), ned(1), ned(2), lat0, lon0, h0);
+  const Vec3<S> back = ecef::llh_to_ned(llh.lat, llh.lon, llh.h, lat0, lon0, h0);
+  EXPECT_NEAR(back(0), ned(0), tol_m);
+  EXPECT_NEAR(back(1), ned(1), tol_m);
+  EXPECT_NEAR(back(2), ned(2), tol_m);
+  // 1000 m north is a latitude increase, and the first row of R_ecef_ned (north in ECEF) has no component against it
+  EXPECT_GT(ecef::ned_to_llh(S(1000), S(0), S(0), lat0, lon0, h0).lat, lat0);
+  const Mat3<S> R = ecef::R_ecef_ned(lat0, lon0);
+  EXPECT_TRUE((R * R.transpose()).isApprox(Mat3<S>::Identity(), S(10) * eps<S>()));
+  EXPECT_NEAR(R.determinant(), S(1), S(10) * eps<S>());
+  EXPECT_EQ(ecef::R_ned_ecef(lat0, lon0), R.transpose());
+  // ENU is the NED swap
+  const Vec3<S> enu = ecef::llh_to_enu(llh.lat, llh.lon, llh.h, lat0, lon0, h0);
+  const Vec3<S> ned2 = ecef::llh_to_ned(llh.lat, llh.lon, llh.h, lat0, lon0, h0);
+  EXPECT_EQ(enu(0), ned2(1));
+  EXPECT_EQ(enu(1), ned2(0));
+  EXPECT_EQ(enu(2), -ned2(2));
+}
+
+TYPED_TEST(Ecef, EarthCentreAndPolarAxis) {
+  using S = TypeParam;
+  const auto c = ecef::ecef_to_llh(S(0), S(0), S(0));
+  EXPECT_EQ(c.lat, S(0));
+  EXPECT_EQ(c.lon, S(0));
+  EXPECT_EQ(c.h, -S(constants::WGS84_A));
+  const S b = S(constants::WGS84_B);
+  const auto n = ecef::ecef_to_llh(S(0), S(0), b + S(1000));
+  EXPECT_NEAR(n.lat, S(90), S(1e-4));
+  EXPECT_EQ(n.lon, S(0));
+  EXPECT_NEAR(n.h, S(1000), S(2));
+  const auto s = ecef::ecef_to_llh(S(0), S(0), -(b + S(1000)));
+  EXPECT_NEAR(s.lat, S(-90), S(1e-4));
+}
+
+TYPED_TEST(Ecef, HeightDomainAndTolerance) {
+  using S = TypeParam;
+  const Vec3<S> p = ecef::llh_to_ecef(S(10), S(20), S(-1.5e5));
+  EXPECT_THROW(ecef::ecef_to_llh(p(0), p(1), p(2)), std::domain_error);
+  const Vec3<S> q = ecef::llh_to_ecef(S(63.4), S(10.4), S(20));
+  EXPECT_THROW(ecef::ecef_to_llh(q(0), q(1), q(2), S(-1e-12)), std::invalid_argument);
+  EXPECT_THROW(ecef::ecef_to_llh(q(0), q(1), q(2), std::numeric_limits<S>::quiet_NaN()), std::invalid_argument);
+  EXPECT_THROW(ecef::ecef_to_llh(q(0), q(1), q(2), std::numeric_limits<S>::infinity()), std::invalid_argument);
+  // tol = 0 asks for a step of exactly 0: it converges or reports the non-convergence, nothing else
+  try {
+    (void)ecef::ecef_to_llh(q(0), q(1), q(2), S(0));
+  } catch (const std::domain_error&) {
+  }
+  EXPECT_THROW(ecef::ecef_to_llh(std::numeric_limits<S>::quiet_NaN(), S(0), S(0)), std::domain_error);
+}
+
+TYPED_TEST(Ecef, BearingGravityAndRadii) {
+  using S = TypeParam;
+  const auto north = ecef::bearing_and_range(S(63.5), S(10.4), S(63.4), S(10.4));
+  EXPECT_NEAR(north.bearing, S(0), S(1e-3));
+  EXPECT_NEAR(north.range, S(11147), S(5));  // 0.1 degree of meridian arc at 63.4 N (R_M = 6.39e6 m)
+  const auto west = ecef::bearing_and_range(S(63.4), S(10.3), S(63.4), S(10.4), Unit::deg, Wrap::positive);
+  EXPECT_NEAR(west.bearing, S(270), S(0.05));
+  EXPECT_NEAR(ecef::gravity(S(0)), S(constants::GRAVITY_EQUATOR), S(1e-6));
+  EXPECT_NEAR(ecef::gravity(S(90)), S(9.8321849378), S(1e-5));  // WGS-84 polar normal gravity, NIMA TR8350.2
+  const auto r = ecef::radii_of_curvature(S(0));
+  EXPECT_NEAR(r.Rn / S(1e6), S(constants::WGS84_A) / S(1e6), S(1e-6));
+  EXPECT_LT(r.Rm, r.Rn);
+  const Vec3<S> w = ecef::earth_rate_ned(S(90));
+  EXPECT_NEAR(w(0), S(0), S(1e-9));
+  EXPECT_NEAR(w(2), -S(constants::WGS84_OMEGA_E), S(1e-9));
+  EXPECT_NEAR(ecef::geocentric_latitude(S(45)), S(44.8076), S(1e-3));
+  EXPECT_EQ(ecef::geocentric_latitude(S(90), S(0)), ecef::geocentric_latitude(S(90)));
+}

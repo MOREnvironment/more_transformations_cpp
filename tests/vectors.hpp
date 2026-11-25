@@ -2,6 +2,7 @@
 // runner that compares every C++ function with them. See tools/generate_vectors.py for the file format.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -38,6 +39,15 @@ struct Row {
   std::vector<std::vector<double>> args;
   std::string result;
   std::string result_f32;
+};
+
+/// The "#!" lines of a file: the absolute allowance of the geodetic modules (see FLOOR_M in the generator). An element
+/// of kind 'm' (metres) gets floor_m, one of kind 'a' (a geodetic angle) the same length on the ellipsoid in radians
+/// or degrees, 'b' a bearing (the metres over the range, the next element), '-' none; it is added to the relative tolerance. The numbers are the generator's, one source.
+struct Meta {
+  double floor_m64 = 0.0;
+  double floor_m32 = 0.0;
+  std::map<std::string, std::string> kinds;  // function -> one character per result element
 };
 
 inline std::vector<std::string> split(const std::string& s, char sep) {
@@ -88,6 +98,24 @@ inline std::vector<Row> load(const std::string& module) {
     rows.push_back(r);
   }
   return rows;
+}
+
+inline Meta load_meta(const std::string& module) {
+  Meta meta;
+  std::ifstream in(std::string(MORE_TRANSFORMATIONS_TEST_DATA) + "/" + module + ".csv");
+  std::string text;
+  while (std::getline(in, text)) {
+    if (text.rfind("#! floor_m ", 0) == 0) {
+      for (const auto& kv : split(text.substr(11), ' ')) {
+        if (kv.rfind("f64=", 0) == 0) meta.floor_m64 = std::strtod(kv.c_str() + 4, nullptr);
+        if (kv.rfind("f32=", 0) == 0) meta.floor_m32 = std::strtod(kv.c_str() + 4, nullptr);
+      }
+    } else if (text.rfind("#! kinds ", 0) == 0) {
+      const auto f = split(text.substr(9), ' ');
+      if (f.size() == 2) meta.kinds[f[0]] = f[1];
+    }
+  }
+  return meta;
 }
 
 /// The arguments and options of one row, in the scalar type S.
@@ -152,6 +180,10 @@ class Args {
     return dyn(i, k);
   }
   bool has(const std::string& key) const { return row_.options.count(key) > 0; }
+  /// The unit option of a geodetic row: Python's default there is degrees.
+  more_transformations::Unit geodetic_unit() const {
+    return opt("unit", "deg") == "rad" ? more_transformations::Unit::rad : more_transformations::Unit::deg;
+  }
   std::string opt(const std::string& key, const std::string& fallback) const {
     const auto it = row_.options.find(key);
     return it == row_.options.end() ? fallback : it->second;
@@ -211,6 +243,7 @@ template <class S>
 void run_vectors(const std::string& module, const Table<S>& table, const std::map<std::string, double>& tolerance = {}) {
   constexpr bool single = std::is_same<S, float>::value;
   const auto rows = load(module);
+  const Meta meta = load_meta(module);
   ASSERT_FALSE(rows.empty());
   std::set<std::string> seen;
   int compared = 0;
@@ -246,11 +279,22 @@ void run_vectors(const std::string& module, const Table<S>& table, const std::ma
       ADD_FAILURE() << where << ": " << got.size() << " values, expected " << want.size();
       continue;
     }
+    const auto kinds = meta.kinds.find(row.function);
+    const double metres = single ? meta.floor_m32 : meta.floor_m64;
+    const double angle = metres / 6378137.0 * (row.options.count("unit") && row.options.at("unit") == "rad"
+                                                   ? 1.0
+                                                   : 180.0 / 3.141592653589793);
     for (std::size_t k = 0; k < want.size(); ++k) {
+      const char kind = kinds != meta.kinds.end() && k < kinds->second.size() ? kinds->second[k] : '-';
+      const double floor = kind == 'm'   ? metres
+                           : kind == 'a' ? angle
+                           : kind == 'b' && k + 1 < want.size() && std::isfinite(want[k + 1])
+                               ? angle * 6378137.0 / std::max(want[k + 1], 1.0)  // metres over the range
+                               : 0.0;
       const double r = want[k], c = got[k];
       const bool ok = std::isnan(r) ? std::isnan(c)
                       : std::isinf(r) ? c == r
-                                      : std::abs(c - r) <= tol * (1.0 + std::abs(r));
+                                      : std::abs(c - r) <= tol * (1.0 + std::abs(r)) + floor;
       if (!ok) {
         ADD_FAILURE() << where << " element " << k << ": got " << show(got) << "expected " << show(want);
         break;

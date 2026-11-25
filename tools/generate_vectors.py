@@ -35,9 +35,20 @@ from typing import Any, Callable
 
 import numpy as np
 
+DOMAIN_ERROR_PREFIXES = ("ecef_to_llh", "Latitude")  # messages of ValueErrors that mean "outside the domain"
 PERTURB_DRAWS = 4
+EXTRA_DRAWS = 12  # more random draws for a module whose results are differences of large numbers (see KINDS)
 PERTURB_ULPS = 2
 SENSITIVITY = 2e-6
+
+# Positions in metres of the geodetic modules (ecef, flat_earth, utm). An ECEF coordinate is 6.4e6 m: one binary32 ulp
+# of it is 0.5 m and one binary64 ulp 1e-9 m, so a difference of two such numbers, or a height from them, carries
+# that rounding whatever the size of the result. Tolerance and sensitivity of an element of kind "m" (metres) or
+# "a" (a geodetic angle: the same length on the ellipsoid, FLOOR_M / a radians) get this absolute allowance on top
+# of the relative one; "-" is no allowance. The file records the numbers and the kinds (lines "#! floor_m", "#! kinds")
+# for the C++ runner.
+FLOOR_M = {"f64": 5e-8, "f32": 8.0}
+EARTH_A = 6378137.0
 
 
 def _import_installed():
@@ -76,8 +87,9 @@ def _evaluate(module: Any, case: Case, args: list[Any]) -> list[float] | str:
             return _flatten(fn(*[np.array(a, dtype=float) if np.ndim(a) else float(a) for a in args], **case.options))
     except np.linalg.LinAlgError:  # a subclass of ValueError: caught first
         return "raises:domain_error"
-    except ValueError:
-        return "raises:invalid_argument"
+    except ValueError as err:
+        # A point or latitude outside the domain of the function, not a wrong argument (design, section 4)
+        return "raises:domain_error" if str(err).startswith(DOMAIN_ERROR_PREFIXES) else "raises:invalid_argument"
 
 
 def _round32(args: list[Any]) -> list[Any]:
@@ -99,22 +111,44 @@ def _nudge(args: list[Any], rng: np.random.Generator, draw: int) -> list[Any]:
     return out
 
 
-def _spread_ok(reference: list[float], other: list[float] | str) -> bool:
+def _floors(kinds: str | None, unit: str, which: str, reference: list[float]) -> list[float]:
+    """The absolute allowance of each element of the result (see FLOOR_M); a bearing ("b") is the allowance in metres
+    over the range, which is the next element."""
+    n = len(reference)
+    if not kinds:
+        return [0.0] * n
+    to_unit = 180.0 / np.pi if unit == "deg" else 1.0
+    out = []
+    for i, k in enumerate(kinds):
+        if k == "m":
+            out.append(FLOOR_M[which])
+        elif k == "a":
+            out.append(FLOOR_M[which] / EARTH_A * to_unit)
+        elif k == "b" and i + 1 < n and np.isfinite(reference[i + 1]):
+            out.append(FLOOR_M[which] / max(reference[i + 1], 1.0) * to_unit)
+        else:
+            out.append(0.0)
+    return out + [0.0] * (n - len(kinds))
+
+
+def _spread_ok(reference: list[float], other: list[float] | str, floor: list[float]) -> bool:
     if isinstance(other, str) or len(other) != len(reference):
         return False
-    for r, o in zip(reference, other):
+    for i, (r, o) in enumerate(zip(reference, other)):
         if np.isnan(r) and np.isnan(o):
             continue
         if not np.isfinite(r) or not np.isfinite(o):
             if r != o:
                 return False
             continue
-        if abs(o - r) > SENSITIVITY * (1.0 + abs(r)):
+        if abs(o - r) > SENSITIVITY * (1.0 + abs(r)) + floor[i]:
             return False
     return True
 
 
-def _single_precision(module: Any, case: Case, rng: np.random.Generator) -> tuple[bool, list[float] | str]:
+def _single_precision(
+    module: Any, case: Case, rng: np.random.Generator, kinds: str | None = None, extra: np.random.Generator | None = None
+) -> tuple[bool, list[float] | str]:
     if not case.single:
         return False, ""
     rounded = _round32(case.args)
@@ -128,8 +162,14 @@ def _single_precision(module: Any, case: Case, rng: np.random.Generator) -> tupl
         return same, reference
     if any(np.isfinite(r) and abs(r) > 1e37 for r in reference):
         return False, ""
+    floor = _floors(kinds, case.options.get("unit", "deg"), "f32", reference)
     for k in range(PERTURB_DRAWS):
-        if not _spread_ok(reference, _evaluate(module, case, _nudge(rounded, rng, k))):
+        if not _spread_ok(reference, _evaluate(module, case, _nudge(rounded, rng, k)), floor):
+            return False, ""
+    # a second generator, so that the draws of the modules written before it are unchanged: two points moved
+    # alike keep their difference, and a difference of nearby positions needs more random directions to show it
+    for _ in range(EXTRA_DRAWS if extra is not None else 0):
+        if not _spread_ok(reference, _evaluate(module, case, _nudge(rounded, extra, 2)), floor):
             return False, ""
     return True, reference
 
@@ -146,22 +186,33 @@ def _result(result: list[float] | str) -> str:
     return result if isinstance(result, str) else _numbers(result)
 
 
-def write(module_name: str, cases: list[Case], out_dir: Path, version: str, names: list[str], skipped: dict[str, str]) -> None:
+def write(
+    module_name: str,
+    cases: list[Case],
+    out_dir: Path,
+    version: str,
+    names: list[str],
+    skipped: dict[str, str],
+    kinds: dict[str, str] | None = None,
+) -> None:
     mt, _ = _import_installed()
     module = getattr(mt, module_name)
     missing = sorted(set(names) - {c.function for c in cases} - set(skipped))
     if missing:
         sys.exit(f"{module_name}: no vectors for {missing}")
     rng = np.random.default_rng(20261124)
+    extra = np.random.default_rng(20261125) if kinds else None
     lines = [
         f"# Test vectors of more_transformations.{module_name}, from the Python library more_transformations {version}.",
         "# Written by tools/generate_vectors.py; do not edit.",
         *(f"# not mirrored: {name}: {why}" for name, why in sorted(skipped.items())),
+        *(["#! floor_m " + " ".join(f"{k}={v!r}" for k, v in FLOOR_M.items())] if kinds else []),
+        *(f"#! kinds {fn} {k}" for fn, k in sorted((kinds or {}).items())),
         "function,options,f32,args,result,result_f32",
     ]
     for case in cases:
         result = _evaluate(module, case, case.args)
-        f32, result32 = _single_precision(module, case, rng)
+        f32, result32 = _single_precision(module, case, rng, (kinds or {}).get(case.function), extra)
         args = ";".join(_numbers(a) for a in case.args)
         lines.append(f"{case.function},{_options(case.options)},{int(f32)},{args},{_result(result)},"
                      f"{_result(result32) if f32 else ''}")
@@ -880,6 +931,137 @@ def write_constants(out_dir: Path, version: str) -> None:
     print(f"constants: {len(names)} rows")
 
 
+def _geodetic(rng: np.random.Generator, n: int, lat_max: float = 89.0, h_max: float = 1e4) -> list[tuple[float, float, float]]:
+    return [(rng.uniform(-lat_max, lat_max), rng.uniform(-180, 180), rng.uniform(-h_max, h_max)) for _ in range(n)]
+
+
+# The sites and the extremes the geodetic modules are exercised at.
+SITES = [(63.4, 10.4, 20.0), (0.0, 0.0, 0.0), (90.0, 0.0, 0.0), (-90.0, 0.0, 0.0), (89.9999, 45.0, 10.0),
+         (-33.9, 151.2, 5.0), (0.0, 179.9999, 0.0), (0.0, -179.9999, 0.0), (45.0, 180.0, 100.0), (-45.0, -180.0, 100.0),
+         (70.65, 23.7, -3.0), (1.0, 1.0, -1e5), (30.0, 60.0, 1e6)]
+
+
+def _ecef_pair_cases(rng: np.random.Generator, c: list[Case], radius: float, count: int, with_tol: bool) -> list[tuple]:
+    """Reference/offset sets: ``count`` random references, each with an offset of up to ``radius`` metres."""
+    sets = []
+    for lat0, lon0, h0 in _geodetic(rng, count, 89.0, 5e3) + SITES[:8]:
+        ned = np.append(rng.uniform(-radius, radius, 2), rng.uniform(-min(radius, 1e3), min(radius, 1e3)))
+        sets.append((lat0, lon0, h0, ned))
+    return sets
+
+
+def cases_ecef(mt: Any) -> list[Case]:
+    rng = _rng(10)
+    e = mt.ecef
+    c: list[Case] = []
+    # llh_to_ecef / ecef_to_llh
+    pts = SITES + _geodetic(rng, 30) + [(rng.uniform(-90, 90), rng.uniform(-180, 180), rng.uniform(-9e4, 1e9)) for _ in range(8)]
+    for lat, lon, h in pts:
+        c.append(Case("llh_to_ecef", [lat, lon, h]))
+        xyz = e.llh_to_ecef(lat, lon, h)
+        c.append(Case("ecef_to_llh", [xyz[0], xyz[1], xyz[2]]))
+    for lat, lon, h in _geodetic(rng, 10):
+        c.append(Case("llh_to_ecef", [np.radians(lat), np.radians(lon), h], {"unit": "rad"}))
+        xyz = e.llh_to_ecef(lat, lon, h)
+        c.append(Case("ecef_to_llh", [xyz[0], xyz[1], xyz[2]], {"unit": "rad"}))
+    b = 6356752.314245179
+    a = 6378137.0
+    for x, y, z in [(0.0, 0.0, 0.0), (0.0, 0.0, b), (0.0, 0.0, -b), (0.0, 0.0, b + 1e4), (-0.0, 0.0, -b - 5.0), (a, 0.0, 0.0),
+                    (-a, 0.0, 0.0), (0.0, a, 0.0), (0.0, -a, 1e-3), (1.0, 1.0, 1.0), (1e3, -2e3, 3e3),
+                    (0.0, 0.0, 1e10), (a + 1e9, 0.0, 0.0), (1e12, 1e12, 1e12), (0.0, 0.0, 1e-10), (1e-9, 0.0, 0.0),
+                    (a - 1e5, 0.0, 0.0), (0.0, 0.0, b - 1e5), (0.0, 0.0, b - 1.0001e5), (a - 2e5, 0.0, 0.0),
+                    (3e6, 3e6, 3e6), (3e6, -3e6, -3e6), (1e5, 1e5, 6.3e6), (np.nan, 0.0, 0.0), (0.0, np.nan, 1.0),
+                    (np.inf, 0.0, 0.0), (1.0, 2.0, -np.inf)]:
+        c.append(Case("ecef_to_llh", [x, y, z]))
+    for lat in (-90.0, -60.0, 0.0, 45.0, 90.0):  # the height domain boundary at several latitudes
+        for h in (-1e5, -1e5 - 5e-4, -1e5 - 2e-3, -1.0001e5, -1.5e5):
+            xyz = e.llh_to_ecef(lat, 20.0, h)
+            c.append(Case("ecef_to_llh", [xyz[0], xyz[1], xyz[2]]))
+    xyz = e.llh_to_ecef(63.4, 10.4, 20.0)
+    for tol in (1e-3, 1e-6, 1e-9, 1e-14, 1e-15, 5.0, 0.0, -1e-12, -0.0, np.nan, np.inf, -np.inf):
+        # a tolerance below the binary32 resolution of a latitude cannot be met in single precision
+        c.append(Case("ecef_to_llh", [xyz[0], xyz[1], xyz[2]], {"tol": tol}, single=not 0.0 <= tol < 1e-6))
+    # rotations
+    for lat, lon, _ in SITES + _geodetic(rng, 12):
+        c.append(Case("R_ecef_ned", [lat, lon]))
+        c.append(Case("R_ned_ecef", [lat, lon]))
+    for lat, lon, _ in _geodetic(rng, 4):
+        c.append(Case("R_ecef_ned", [np.radians(lat), np.radians(lon)], {"unit": "rad"}))
+        c.append(Case("R_ned_ecef", [np.radians(lat), np.radians(lon)], {"unit": "rad"}))
+    c.append(Case("R_ecef_ned", [np.nan, 0.0]))
+    # local conversions: short, medium and long range, near the poles and the date line
+    for radius, count in ((100.0, 10), (5e3, 8), (2e5, 6), (4e5, 4)):
+        for lat0, lon0, h0, ned in _ecef_pair_cases(rng, c, radius, count, False):
+            ref = [lat0, lon0, h0]
+            xyz = e.ned_to_ecef(*ned, *ref)
+            c.append(Case("ned_to_ecef", [*ned, *ref]))
+            c.append(Case("ecef_to_ned", [*xyz, *ref]))
+            llh = e.ned_to_llh(*ned, *ref)
+            c.append(Case("ned_to_llh", [*ned, *ref]))
+            c.append(Case("llh_to_ned", [*llh, *ref]))
+            enu = [ned[1], ned[0], -ned[2]]
+            c.append(Case("enu_to_llh", [*enu, *ref]))
+            c.append(Case("llh_to_enu", [*llh, *ref]))
+    for lat0, lon0, h0 in _geodetic(rng, 4):
+        ref = [np.radians(lat0), np.radians(lon0), h0]
+        ned = rng.uniform(-3e3, 3e3, 3)
+        c.append(Case("ned_to_llh", [*ned, *ref], {"unit": "rad"}))
+        c.append(Case("enu_to_llh", [*ned, *ref], {"unit": "rad"}))
+        llh = e.ned_to_llh(*ned, *ref, unit="rad")
+        c.append(Case("llh_to_ned", [*llh, *ref], {"unit": "rad"}))
+        c.append(Case("llh_to_enu", [*llh, *ref], {"unit": "rad"}))
+        xyz = e.llh_to_ecef(*llh, unit="rad")
+        c.append(Case("ecef_to_ned", [*xyz, *ref], {"unit": "rad"}))
+        c.append(Case("ned_to_ecef", [*ned, *ref], {"unit": "rad"}))
+    for ref in ([0.0, 179.9999, 0.0], [0.0, -179.9999, 0.0], [90.0, 0.0, 0.0], [-90.0, 30.0, 0.0]):
+        for ned in ([100.0, 200.0, 5.0], [-1e3, 1e3, -50.0], [0.0, 0.0, 0.0]):
+            c.append(Case("ned_to_llh", [*ned, *ref]))
+            c.append(Case("ned_to_ecef", [*ned, *ref]))
+    c.append(Case("ned_to_llh", [1.0, 2.0, 3.0, 63.4, 10.4, 20.0], {"tol": -1.0}))
+    c.append(Case("enu_to_llh", [1.0, 2.0, 3.0, 63.4, 10.4, 20.0], {"tol": np.nan}))
+    c.append(Case("ned_to_llh", [0.0, 0.0, 1e9, 63.4, 10.4, 20.0]))  # below the height domain
+    c.append(Case("enu_to_llh", [0.0, 0.0, -1e9, 63.4, 10.4, 20.0]))  # far above
+    c.append(Case("llh_to_ned", [np.nan, 0.0, 0.0, 0.0, 0.0, 0.0]))
+    # bearing and range (distinct points, away from a due-south/west-noise ambiguity)
+    for radius in (1e2, 1e4, 1e6):
+        for lat0, lon0, _ in _geodetic(rng, 6, 80.0):
+            ned = rng.uniform(-radius, radius, 2)
+            lat, lon, _h = e.ned_to_llh(ned[0], ned[1], 0.0, lat0, lon0, 0.0)
+            for wrap in ("signed", "positive"):
+                c.append(Case("bearing_and_range", [lat, lon, lat0, lon0], {"wrap": wrap}))
+                c.append(Case("bearing_and_range", [np.radians(lat), np.radians(lon), np.radians(lat0), np.radians(lon0)],
+                              {"unit": "rad", "wrap": wrap}))
+    # about north, east, west and south, a little off the axes: on them the bearing is rounding noise
+    c.append(Case("bearing_and_range", [63.5, 10.401, 63.4, 10.4]))
+    c.append(Case("bearing_and_range", [63.401, 10.5, 63.4, 10.4]))
+    c.append(Case("bearing_and_range", [63.401, 10.3, 63.4, 10.4]))
+    c.append(Case("bearing_and_range", [63.3, 10.401, 63.4, 10.4], {"wrap": "positive"}))
+    c.append(Case("bearing_and_range", [63.399, 10.3, 63.4, 10.4], {"wrap": "positive"}))
+    c.append(Case("bearing_and_range", [10.0, 179.9, 10.0, -179.9]))  # across the date line, the short way
+    c.append(Case("bearing_and_range", [0.0, 100.0, 0.0, -20.0]))  # 120 degrees of longitude
+    # geocentric latitude, gravity, earth rate, radii
+    lats = [-90.0, -89.999, -60.0, -45.0, 0.0, 1e-9, 30.0, 45.0, 63.4, 89.999, 90.0, np.nan] + list(rng.uniform(-90, 90, 10))
+    for lat in lats:
+        c.append(Case("geocentric_latitude", [lat]))
+        for h in (0.0, 1e3, -50.0, 1e6):
+            c.append(Case("geocentric_latitude", [lat, h]))
+        c.append(Case("gravity", [lat]))
+        c.append(Case("earth_rate_ned", [lat]))
+        c.append(Case("radii_of_curvature", [lat]))
+        c.append(Case("geocentric_latitude", [np.radians(lat), 100.0], {"unit": "rad"}))
+        c.append(Case("gravity", [np.radians(lat)], {"unit": "rad"}))
+        c.append(Case("earth_rate_ned", [np.radians(lat)], {"unit": "rad"}))
+        c.append(Case("radii_of_curvature", [np.radians(lat)], {"unit": "rad"}))
+    return c
+
+
+_ECEF_KINDS = {
+    "llh_to_ecef": "mmm", "ecef_to_llh": "aam", "ecef_to_ned": "mmm", "ned_to_ecef": "mmm", "llh_to_ned": "mmm",
+    "ned_to_llh": "aam", "llh_to_enu": "mmm", "enu_to_llh": "aam", "bearing_and_range": "bm", "radii_of_curvature": "mm",
+}
+
+KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS}
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
@@ -890,6 +1072,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "pose": (cases_pose, {}),
     "rigid_body": (cases_rigid_body, {}),
     "attitude_determination": (cases_attitude_determination, {}),
+    "ecef": (cases_ecef, {}),
 }
 
 
@@ -904,7 +1087,7 @@ def main() -> None:
             write_constants(ns.out, version)
             continue
         make, skipped = MODULES[name]
-        write(name, make(mt), ns.out, version, list(getattr(mt, name).__all__), skipped)
+        write(name, make(mt), ns.out, version, list(getattr(mt, name).__all__), skipped, KINDS.get(name))
 
 
 if __name__ == "__main__":

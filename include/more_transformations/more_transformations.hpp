@@ -8,6 +8,7 @@
 #include "more_transformations/angles.hpp"
 #include "more_transformations/attitude_determination.hpp"
 #include "more_transformations/constants.hpp"
+#include "more_transformations/ecef.hpp"
 #include "more_transformations/euler.hpp"
 #include "more_transformations/frames.hpp"
 #include "more_transformations/linalg.hpp"
