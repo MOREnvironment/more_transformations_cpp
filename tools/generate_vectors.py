@@ -756,6 +756,114 @@ def cases_rigid_body(mt: Any) -> list[Case]:
     return c
 
 
+def cases_attitude_determination(mt: Any) -> list[Case]:
+    rng = _rng(9)
+    ad = mt.attitude_determination
+    c: list[Case] = []
+    # quest: noise-free and noisy pairs of N = 2..7 vectors, rotations of every size except half a turn (whose sign is
+    # free), and the errors
+    for n in (2, 3, 3, 4, 5, 7, 3, 4, 2, 6):
+        R = _rand_R(mt, rng, rng.uniform(0.1, 0.9))
+        V = rng.normal(size=(3, n))
+        W = R @ V
+        c.append(Case("quest", [W, V]))
+        c.append(Case("quest", [W + 0.02 * rng.normal(size=(3, n)), V]))
+    c.append(Case("quest", [np.eye(3), np.eye(3)]))
+    c.append(Case("quest", [np.diag([1.0, -1.0, -1.0]) @ np.eye(3)[:, :2], np.eye(3)[:, :2]], single=False))  # half a turn: q sign free
+    for angle in (1e-9, 1e-4, 0.5, 2.0, 3.0, 3.1):
+        axis = rng.normal(size=3)
+        R = mt.rotations.from_rotation_vector(angle * axis / np.linalg.norm(axis))
+        V = rng.normal(size=(3, 4))
+        c.append(Case("quest", [R @ V, V], single=angle < 3.05))
+    c.append(Case("quest", [np.ones((3, 1)), np.ones((3, 1))]))  # one pair
+    c.append(Case("quest", [np.ones(3), np.ones(3)]))
+    c.append(Case("quest", [np.ones((2, 4)), np.ones((2, 4))]))
+    c.append(Case("quest", [np.ones((3, 4)), np.ones((3, 3))]))
+    c.append(Case("quest", [np.zeros((3, 0)), np.zeros((3, 0))]))
+    # pose_from_markers
+    mb0 = np.array([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+    for k in range(10):
+        R = mt.euler.R_bn(*rng.uniform(-1.2, 1.2, 3))
+        mb = mb0 if k == 0 else rng.uniform(-2, 2, 9)
+        r_cg, r_cam = rng.uniform(-10, 10, 3), rng.uniform(-3, 3, 3)
+        y = np.concatenate([r_cg - r_cam + R @ mb[i:i + 3] for i in (0, 3, 6)])
+        c.append(Case("pose_from_markers", [y, mb, r_cam]))
+        c.append(Case("pose_from_markers", [y + 0.01 * rng.normal(size=9), mb, r_cam]))
+    R = mt.euler.R_bn(0.3, 1.45, -0.4)  # a steep pitch: the Euler angles are ill-conditioned
+    y = np.concatenate([np.array([1.0, 2.0, 3.0]) + R @ mb0[i:i + 3] for i in (0, 3, 6)])
+    c.append(Case("pose_from_markers", [y, mb0, np.zeros(3)], single=False))
+    for n in (8, 10):
+        c.append(Case("pose_from_markers", [np.ones(n), mb0, np.zeros(3)]))
+        c.append(Case("pose_from_markers", [y, np.ones(n), np.zeros(3)]))
+    c.append(Case("pose_from_markers", [y, mb0, np.zeros(4)]))
+    c.append(Case("pose_from_markers", [y.reshape(3, 3), mb0.reshape(3, 3), np.zeros(3)]))
+    # roll_pitch_from_acc, with and without a bias
+    specials = [[0.0, 0.0, -9.81], [0.0, 0.0, 9.81], [9.81, 0.0, 0.0], [0.0, 9.81, 0.0], [1.0, 1.0, -1.0], [0.0, 0.0, 0.0],
+                [1e-12, -1e-12, -1e-12], [0.0, -0.0, -1.0], [-0.0, 0.0, -1.0], [np.nan, 0.0, -1.0], [np.inf, 0.0, -1.0]]
+    fs = specials + [list(rng.uniform(-12, 12, 3)) for _ in range(12)]
+    for f in fs:
+        c.append(Case("roll_pitch_from_acc", [np.array(f)]))
+        b = rng.uniform(-0.3, 0.3, 3)
+        c.append(Case("roll_pitch_from_acc", [np.array(f), b], call=lambda f, b: ad.roll_pitch_from_acc(f, b_acc=b)))
+    c.append(Case("roll_pitch_from_acc", [np.ones(4)]))
+    c.append(Case("roll_pitch_from_acc", [np.ones(2)]))
+    c.append(Case("roll_pitch_from_acc", [np.ones(3), np.ones(4)], call=lambda f, b: ad.roll_pitch_from_acc(f, b_acc=b)))
+    # roll_pitch_yaw_static
+    for k in range(14):
+        phi, theta, psi = rng.uniform(-1.4, 1.4), rng.uniform(-1.4, 1.4), rng.uniform(-PI, PI)
+        R = mt.euler.R_bn(phi, theta, psi)
+        f = R.T @ np.array([0.0, 0.0, -9.81])
+        m = R.T @ np.array([0.3, -0.1, 0.5]) + 0.01 * rng.normal(size=3)
+        c.append(Case("roll_pitch_yaw_static", [f]))
+        c.append(Case("roll_pitch_yaw_static", [f, m]))
+        c.append(Case("roll_pitch_yaw_static", [f, m], {"declination": float(rng.uniform(-0.5, 0.5))}))
+    for decl in (0.0, 1.0, -2.0, 3.0, -3.0, 4.0, 1e-9):
+        c.append(Case("roll_pitch_yaw_static", [np.array([0.1, -0.2, -9.7]), np.array([0.3, 0.1, 0.4])], {"declination": decl}))
+    c.append(Case("roll_pitch_yaw_static", [np.array([0.0, 0.0, -9.81]), np.array([1.0, 0.0, 0.5])]))  # north
+    c.append(Case("roll_pitch_yaw_static", [np.array([0.0, 0.0, -9.81]), np.array([0.0, -1.0, 0.5])]))  # east: +90 deg
+    c.append(Case("roll_pitch_yaw_static", [np.array([0.0, 0.0, -9.81]), np.array([-1.0, 0.0, 0.5])]))  # south: pi
+    c.append(Case("roll_pitch_yaw_static", [np.array([0.0, 0.0, -9.81]), np.zeros(3)]))
+    for decl in (float("nan"), float("inf"), float("-inf")):
+        c.append(Case("roll_pitch_yaw_static", [np.array([0.0, 0.0, -9.81]), np.array([1.0, 0.0, 0.5])], {"declination": decl}))
+    c.append(Case("roll_pitch_yaw_static", [np.ones(3), np.ones(4)]))
+    c.append(Case("roll_pitch_yaw_static", [np.ones(3), np.ones(2)]))
+    c.append(Case("roll_pitch_yaw_static", [np.ones(4), np.ones(3)]))
+    # tilt_compensated_heading
+    for k in range(20):
+        m = rng.uniform(-1, 1, 3)
+        phi, theta = rng.uniform(-1.5, 1.5, 2)
+        c.append(Case("tilt_compensated_heading", [m, float(phi), float(theta)]))
+        c.append(Case("tilt_compensated_heading", [m, float(phi), float(theta)], {"declination": float(rng.uniform(-1, 1))}))
+    for m, ph, th in (([1.0, 0.0, 0.0], 0.0, 0.0), ([0.0, -1.0, 0.0], 0.0, 0.0), ([-1.0, 0.0, 0.0], 0.0, 0.0), ([0.0, 0.0, 0.0], 0.1, 0.2),
+                      ([1.0, 0.0, 0.5], 0.1, -0.2), ([0.0, 0.0, 1.0], 0.0, 0.0), ([1.0, 0.0, 0.0], float("nan"), 0.0),
+                      ([1.0, 0.0, 0.0], 0.0, 1.5707963267948966), ([1.0, 0.0, 0.0], 7.0, -9.0)):
+        c.append(Case("tilt_compensated_heading", [np.array(m), ph, th]))
+    for decl in (float("nan"), float("inf")):
+        c.append(Case("tilt_compensated_heading", [np.ones(3), 0.0, 0.0], {"declination": decl}))
+    c.append(Case("tilt_compensated_heading", [np.ones(4), 0.0, 0.0]))
+    c.append(Case("tilt_compensated_heading", [np.ones(2), 0.0, 0.0]))
+    # pitch_heading_from_baseline
+    for k in range(25):
+        theta, psi = rng.uniform(-1.3, 1.3), rng.uniform(-PI, PI)
+        bb = rng.uniform(-3, 3, 3)
+        bn = mt.rotations.Rz(psi) @ mt.rotations.Ry(theta) @ bb
+        c.append(Case("pitch_heading_from_baseline", [bn, bb]))
+        c.append(Case("pitch_heading_from_baseline", [bn + 0.05 * rng.normal(size=3), bb]))
+        c.append(Case("pitch_heading_from_baseline", [rng.uniform(-3, 3, 3), bb]))  # no exact solution: limited ratio
+    for bn, bb in (([0.0, 2.0, 0.0], [2.0, 0.0, 0.0]), ([2.0, 0.0, 0.0], [2.0, 0.0, 0.0]), ([0.0, 0.0, 2.0], [2.0, 0.0, 0.0]),
+                   ([0.0, 0.0, 5.0], [2.0, 0.0, 0.0]), ([0.0, 0.0, -5.0], [2.0, 0.0, 0.0]), ([1.0, 1.0, 1.0], [0.0, 0.0, 1.0]),
+                   ([1.0, 1.0, 1.0], [1.0, 0.0, 0.0]), ([-1.0, 0.5, 0.2], [-2.0, 1.0, 0.0]), ([0.0, 0.0, 0.0], [1.0, 2.0, 3.0]),
+                   ([1.0, 2.0, 3.0], [0.0, 1.0, 0.0]), ([1.0, 2.0, 3.0], [0.0, 0.0, 0.0]), ([1.0, 2.0, 3.0], [0.0, 3.0, 0.0]),
+                   ([1.0, 2.0, 3.0], [1e-300, 1.0, 1e-300]), ([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]), ([float("nan"), 0.0, 0.0], [1.0, 0.0, 0.0])):
+        # a vertical baseline against a body baseline in the x-z plane has the pitch +-90 degrees: the heading is then the
+        # difference of two angles whose second argument is cos(theta) ~ 0, a rounding of the pitch decides its sign
+        gimbal = bb[1] == 0.0 and abs(bn[2]) >= np.hypot(bb[0], bb[2])
+        c.append(Case("pitch_heading_from_baseline", [np.array(bn), np.array(bb)], single=not gimbal))
+    c.append(Case("pitch_heading_from_baseline", [np.ones(4), np.ones(3)]))
+    c.append(Case("pitch_heading_from_baseline", [np.ones(3), np.ones(2)]))
+    return c
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
@@ -765,6 +873,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "linalg": (cases_linalg, {}),
     "pose": (cases_pose, {}),
     "rigid_body": (cases_rigid_body, {}),
+    "attitude_determination": (cases_attitude_determination, {}),
 }
 
 
