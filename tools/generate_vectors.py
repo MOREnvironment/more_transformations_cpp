@@ -293,9 +293,70 @@ def cases_rotations(mt: Any) -> list[Case]:
     return c
 
 
+def cases_euler(mt: Any) -> list[Case]:
+    rng = _rng(3)
+    c: list[Case] = []
+    triples = [(0.0, 0.0, PI / 2), (0.3, -0.2, 2.5), (0.1, PI / 2, 0.2), (-0.4, 1.5707963267948966, 2.0), (0.0, 0.0, 0.0),
+               (0.1, -PI / 2, -3.0)] + [tuple(rng.uniform(-PI, PI, 3) * [1, 0.5, 1]) for _ in range(5)]
+    for t in triples:
+        c.append(Case("R_bn", list(t)))
+        c.append(Case("R_nb", list(t)))
+        c.append(Case("J_body_to_eta", list(t)))
+        c.append(Case("J_eta_to_body", list(t)))
+    for pt in ((0.3, -0.7), (-2.0, PI / 2), (0.0, 0.0)) + tuple(tuple(rng.uniform(-1.5, 1.5, 2)) for _ in range(3)):
+        c.append(Case("R_bn_row3", list(pt)))
+        c.append(Case("T_euler", list(pt)))
+        c.append(Case("T_euler_inv", list(pt)))
+    for th in (PI / 2, -PI / 2, PI / 2 - 1e-13, 3 * PI / 2):
+        c.append(Case("T_euler", [0.3, th]))
+        c.append(Case("T_euler_inv", [0.3, th]))
+    mats = [mt.euler.R_bn(*t) for t in triples]
+    # the gimbal neighbourhood: the switch c <= sqrt(eps) is 1.5e-8 in double and 3.5e-4 in float (double-only rows)
+    for sign in (1.0, -1.0):
+        for delta in (0.0, 1e-8, 1e-6):
+            c.append(Case("from_R_bn", [mt.euler.R_bn(0.1, sign * (PI / 2 - delta), 0.2)], single=False))
+    mats.append(mt.euler.R_bn(0.0, 0.3, -PI))
+    over = mt.euler.R_bn(0.1, PI / 2, 0.2).copy()
+    over[2, 0] = -1.0 - 2.220446049250313e-16
+    mats += [over, np.zeros((3, 3)), mt.quaternion.R_bn(mt.quaternion.normalize([1.0, 0.0, 0.0, 1e-7]))]
+    for R in mats:
+        c.append(Case("from_R_bn", [R]))
+    for _ in range(4):
+        v, ang = rng.normal(size=3) * 3, rng.uniform(-PI, PI, 3)
+        c.append(Case("body_to_ned", [v, *ang]))
+        c.append(Case("ned_to_body", [v, *ang]))
+        c.append(Case("R_bn_jacobian", [v, *ang]))
+        c.append(Case("R_nb_jacobian", [v, *ang]))
+        c.append(Case("T_euler_jacobian", [v, ang[0], ang[1] / 2]))
+        nu6 = rng.normal(size=6)
+        c.append(Case("relative_velocity", [nu6, rng.normal(size=3), *ang]))
+    c.append(Case("R_bn_jacobian", [[1.0, -2.0, 0.5], 0.4, -0.6, 1.1]))
+    c.append(Case("T_euler_jacobian", [[0.3, -0.1, 0.7], 0.4, -0.6]))
+    for th in (PI / 2, PI / 2 - 1e-13, -PI / 2):
+        c.append(Case("T_euler_jacobian", [[0.3, -0.1, 0.7], 0.4, th]))
+    etas = [np.array([1.0, 2.0, 3.0, 0.1, -0.2, 1.3]), np.array([0.0, 0.0, 0.0, 0.2, PI / 2, 0.1])] + [rng.normal(size=6) for _ in range(3)]
+    for eta in etas:
+        nu = rng.normal(size=6)
+        c.append(Case("eta_dot", [eta, nu]))
+        c.append(Case("nu_from_eta_dot", [eta, nu]))
+        c.append(Case("R_bn_dot", [eta, nu]))
+    R0 = mt.euler.R_bn(0.1, 0.2, 0.3)
+    for R, nu, dt, o in ((R0, [0.0, 0.0, 0.0, 0.1, 0.2, 0.3], 0.01, {}), (np.eye(3), [0.0, 0.0, 1.0], 0.1, {}),
+                         (R0 * 1.001, [0.5, -0.2, 0.1], 0.05, {"step": 0}), (R0, [0.1, 0.2, 0.3, 1.0, -2.0, 0.5], 0.2, {"step": 7}),
+                         (R0, [0.0, 0.0, 0.0], 0.0, {}), (R0, [0.1, 0.2, 0.3], 0.01, {"step": -1})):
+        c.append(Case("integrate_R_bn", [R, nu, dt], o))
+    return c
+
+
+def _unit_q(rng: np.random.Generator) -> np.ndarray:
+    q = rng.normal(size=4)
+    return q / np.linalg.norm(q)
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
+    "euler": (cases_euler, {}),
 }
 
 

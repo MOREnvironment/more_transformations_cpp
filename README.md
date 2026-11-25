@@ -87,7 +87,7 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 | :--- | :--- | :---: |
 | `angles` | `ssa` (−π, π], `wrap_0_2pi` [0, 2π), `unwrap`, weighted `circular_mean`, `course_of`, `bearing_and_range`, flow angles, azimuth and elevation, `path_error`, planar `destination` | ✔ |
 | `rotations` | `Rx`, `Ry`, `Rz`, `skew`, `vex`, `H_matrix`, SO(3) exp/log (`from_rotation_vector`, `to_rotation_vector`), `angle_axis`, `normalize` | ✔ |
-| `euler` | ZYX Euler angles: `R_bn`, `R_nb`, `from_R_bn`, `body_to_ned`, `T_euler`, `J_body_to_eta`, kinematics, rotation-matrix integration, Jacobians, relative velocity | planned |
+| `euler` | ZYX Euler angles: `R_bn`, `R_nb`, `from_R_bn`, `body_to_ned`, `T_euler`, `J_body_to_eta`, kinematics, rotation-matrix integration, Jacobians, relative velocity | ✔ |
 | `quaternion` | unit quaternions (w, x, y, z): algebra, rotation matrices, Euler conversion, kinematics, integration, slerp, mean, attitude error, Gibbs vectors, ROS (x, y, z, w) order | planned |
 | `frames` | NED/FRD ↔ ENU/FLU and any right-handed triad | planned |
 | `linalg`, `pose`, `rigid_body` | covariance transform, poses (p, R), lever-arm transfer | planned |
