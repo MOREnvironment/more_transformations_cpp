@@ -1,4 +1,4 @@
-# Test vectors of more_transformations.quaternion, from the Python library more_transformations 1.0.0rc0.
+# Test vectors of more_transformations.quaternion, from the Python library more_transformations 1.0.0.
 # Written by tools/generate_vectors.py; do not edit.
 function,options,f32,args,result,result_f32
 normalize,,1,0.9 0.1 -0.3 0.2,0.9233805168766387 0.10259783520851541 -0.3077935056255462 0.20519567041703082,0.9233805090715749 0.10259783858802751 -0.3077935234082171 0.20519567717605502
@@ -112,13 +112,13 @@ from_xyzw,,1,0.3166450164719021 0.5105466616976417 -1.4931166849642326 2.2527291
 normalize,,1,0.0 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 R_bn,,1,0.0 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 R_nb,,1,0.0 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
-to_euler,,0,0.0 0.0 0.0 0.0,0.0 nan nan,
+to_euler,,1,0.0 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 to_rotation_vector,,1,0.0 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 J_body_to_eta,,1,0.0 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 normalize,,1,1e-16 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 R_bn,,1,1e-16 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 R_nb,,1,1e-16 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
-to_euler,,1,1e-16 0.0 0.0 0.0,0.0 -0.0 0.0,0.0 -0.0 0.0
+to_euler,,1,1e-16 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 to_rotation_vector,,1,1e-16 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 J_body_to_eta,,1,1e-16 0.0 0.0 0.0,raises:invalid_argument,raises:invalid_argument
 to_double_gibbs,,0,0.0 1.0 0.0 0.0,inf nan nan,

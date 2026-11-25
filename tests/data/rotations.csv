@@ -1,4 +1,4 @@
-# Test vectors of more_transformations.rotations, from the Python library more_transformations 1.0.0rc0.
+# Test vectors of more_transformations.rotations, from the Python library more_transformations 1.0.0.
 # Written by tools/generate_vectors.py; do not edit.
 function,options,f32,args,result,result_f32
 Rx,,1,0.0,1.0 0.0 0.0 0.0 1.0 -0.0 0.0 0.0 1.0,1.0 0.0 0.0 0.0 1.0 -0.0 0.0 0.0 1.0
