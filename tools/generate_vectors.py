@@ -628,6 +628,99 @@ def cases_linalg(mt: Any) -> list[Case]:
     return c
 
 
+def _rand_R(mt: Any, rng: np.random.Generator, scale: float = 1.0) -> np.ndarray:
+    return mt.rotations.from_rotation_vector(scale * rng.normal(size=3))
+
+
+def cases_pose(mt: Any) -> list[Case]:
+    rng = _rng(7)
+    P = mt.pose
+    c: list[Case] = []
+    Rz = mt.rotations.Rz
+    exact = [np.eye(3), np.diag([-1.0, -1.0, 1.0]), np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]]),
+             np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])]
+    poses = [(rng.uniform(-50, 50, 3), _rand_R(mt, rng)) for _ in range(10)]
+    poses += [(np.zeros(3), np.eye(3)), (np.array([1.0, 2.0, 3.0]), Rz(PI / 2)), (np.array([1.0, -2.0, 0.5]), Rz(PI)),
+              (rng.uniform(-5, 5, 3), _rand_R(mt, rng, 1e-6)), (rng.uniform(-5, 5, 3), _rand_R(mt, rng, 0.04))]
+    poses += [(rng.uniform(-5, 5, 3), R) for R in exact]
+    for i, (p1, R1) in enumerate(poses):
+        p2, R2 = poses[(i * 3 + 1) % len(poses)]
+        c.append(Case("compose", [p1, R1, p2, R2]))
+        c.append(Case("invert", [p1, R1]))
+        c.append(Case("transform_point", [p2, p1, R1]))
+        c.append(Case("adjoint", [p1, R1]))
+        c.append(Case("log", [p1, R1], single=i % 5 != 4))
+        c.append(Case("to_matrix", [p1, R1]))
+        for t in (0.0, 1.0, 0.5, 0.3, -0.5, 1.5, 2.0):
+            c.append(Case("interpolate", [p1, R1, p2, R2, t]))
+    c.append(Case("interpolate", [np.zeros(3), np.eye(3), np.ones(3), np.eye(3), 0.7]))  # equal rotations
+    c.append(Case("interpolate", [np.zeros(3), np.eye(3), np.ones(3), Rz(PI - 1e-3), 0.5]))
+    c.append(Case("interpolate", [np.zeros(3), np.eye(3), np.ones(3), Rz(PI + 1e-3), 0.5]))  # the shorter arc
+    c.append(Case("interpolate", [np.zeros(3), Rz(0.3), np.ones(3), Rz(0.3 + 2 * PI - 0.2), 0.5]))
+    c.append(Case("interpolate", [np.zeros(3), np.eye(3), np.ones(3), np.eye(3), float("nan")]))
+    # wrong sizes
+    for bad in (np.ones(4), np.ones(2), np.ones(6)):
+        c.append(Case("compose", [bad, np.eye(3), np.zeros(3), np.eye(3)]))
+        c.append(Case("invert", [bad, np.eye(3)]))
+        c.append(Case("transform_point", [np.zeros(3), bad, np.eye(3)]))
+        c.append(Case("adjoint", [bad, np.eye(3)]))
+        c.append(Case("log", [bad, np.eye(3)]))
+        c.append(Case("to_matrix", [bad, np.eye(3)]))
+    for badR in (np.ones((2, 3)), np.eye(4), np.ones((3, 2))):
+        c.append(Case("compose", [np.zeros(3), badR, np.zeros(3), np.eye(3)]))
+        c.append(Case("invert", [np.zeros(3), badR]))
+        c.append(Case("transform_point", [np.zeros(3), np.zeros(3), badR]))
+        c.append(Case("adjoint", [np.zeros(3), badR]))
+        c.append(Case("log", [np.zeros(3), badR]))
+        c.append(Case("to_matrix", [np.zeros(3), badR]))
+        c.append(Case("interpolate", [np.zeros(3), badR, np.zeros(3), np.eye(3), 0.5]))
+    c.append(Case("transform_point", [np.ones(2), np.zeros(3), np.eye(3)]))
+    c.append(Case("interpolate", [np.ones(2), np.eye(3), np.zeros(3), np.eye(3), 0.5]))
+    # exp: the angle of the rotation vector around the switch of the series (0.05) and up to and beyond pi
+    for angle in (0.0, 1e-12, 1e-8, 1e-3, 0.0499, 0.05, 0.0501, 0.2, 1.0, 2.5, PI - 1e-6, PI, 3.5, 7.0):
+        for _ in range(3):
+            axis = rng.normal(size=3)
+            axis /= np.linalg.norm(axis)
+            xi = np.concatenate([rng.uniform(-10, 10, 3), angle * axis])
+            c.append(Case("exp", [xi], single=angle < PI - 1e-3))
+    for xi in ([1.0, 0.0, 0.0, 0.0, 0.0, PI / 2], [0.0] * 6, [1.0, 2.0, 3.0, 0.0, 0.0, 0.0], [1.0, 2.0, 3.0, 0.1, 0.2, 0.3]):
+        c.append(Case("exp", [np.array(xi)]))
+    for bad in (np.ones(5), np.ones(7), np.ones(3)):
+        c.append(Case("exp", [bad]))
+    # log at and around the coefficient switch, at pi, and the round trip of exp
+    for xi in [np.concatenate([rng.uniform(-10, 10, 3), a * (lambda v: v / np.linalg.norm(v))(rng.normal(size=3))])
+               for a in (1e-9, 1e-3, 0.0499, 0.0501, 0.5, 2.0, 3.0, PI - 1e-9) for _ in range(2)]:
+        p, R = P.exp(xi)
+        c.append(Case("log", [p, R], single=float(np.linalg.norm(xi[3:])) < 3.0))
+    c.append(Case("log", [np.array([1.0, 2.0, 3.0]), Rz(PI)], single=False))
+    c.append(Case("log", [np.array([1.0, 2.0, 3.0]), np.diag([1.0, -1.0, -1.0])], single=False))
+    # from_matrix: exact matrices (also in binary32), generic matrices (not in binary32: a rounded rotation is
+    # orthonormal only to about 1e-7, and C++ relaxes the tolerances of float), and the two tolerances
+    for p1, R1 in poses:
+        T = P.to_matrix(p1, R1)
+        exact_T = bool(np.all(R1 == np.round(R1)))
+        c.append(Case("from_matrix", [T], single=exact_T and bool(np.all(p1 == p1.astype(np.float32).astype(float)))))
+    for last in ([0.0, 0.0, 0.0, 1.0], [1e-13, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, 1.0 + 1e-13], [1e-11, 0.0, 0.0, 1.0], [0.0, 0.0, 1e-3, 1.0],
+                 [0.0, 0.0, 0.0, 2.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, float("nan")], [0.0, 0.0, 0.0, float("inf")]):
+        T = P.to_matrix(np.array([1.0, 2.0, 3.0]), np.eye(3))
+        T[3] = last
+        c.append(Case("from_matrix", [T], single=abs(last[0]) + abs(last[1]) + abs(last[2]) + abs(last[3] - 1.0) > 1e-6 or last == [0.0, 0.0, 0.0, 1.0]))
+    for e in (1e-12, 1e-10, 5e-10, 2e-9, 1e-8, 1e-6, 1e-5):
+        for k in range(2):
+            R = _rand_R(mt, rng) + e * (np.eye(3) if k == 0 else np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]))
+            c.append(Case("from_matrix", [np.block([[R, rng.uniform(-3, 3, (3, 1))], [np.zeros((1, 3)), np.ones((1, 1))]])],
+                          single=False))
+    for e in (1e-3, 1e-2, 0.5):
+        R = np.eye(3) * (1.0 + e)
+        c.append(Case("from_matrix", [np.block([[R, np.ones((3, 1))], [np.zeros((1, 3)), np.ones((1, 1))]])]))
+    c.append(Case("from_matrix", [np.block([[np.diag([1.0, 1.0, -1.0]), np.ones((3, 1))], [np.zeros((1, 3)), np.ones((1, 1))]])]))  # reflection
+    c.append(Case("from_matrix", [np.block([[np.diag([-1.0, -1.0, -1.0]), np.ones((3, 1))], [np.zeros((1, 3)), np.ones((1, 1))]])]))
+    c.append(Case("from_matrix", [np.block([[np.full((3, 3), np.nan), np.ones((3, 1))], [np.zeros((1, 3)), np.ones((1, 1))]])]))
+    for shape in ((3, 4), (3, 3), (5, 5), (4, 3)):
+        c.append(Case("from_matrix", [np.ones(shape)]))
+    return c
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
@@ -635,6 +728,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "quaternion": (cases_quaternion, {}),
     "frames": (cases_frames, {}),
     "linalg": (cases_linalg, {}),
+    "pose": (cases_pose, {}),
 }
 
 
