@@ -4,3 +4,5 @@
 #include "more_transformations/options.hpp"
 #include "more_transformations/types.hpp"
 #include "more_transformations/version.hpp"
+
+#include "more_transformations/angles.hpp"

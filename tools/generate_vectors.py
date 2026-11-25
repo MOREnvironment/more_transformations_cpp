@@ -180,7 +180,83 @@ def _rng(seed: int) -> np.random.Generator:
     return np.random.default_rng(seed)
 
 
+def cases_angles(mt: Any) -> list[Case]:
+    rng = _rng(1)
+    c: list[Case] = []
+    special = [0.5, -0.5, PI, -PI, 1.5 * PI, -1.5 * PI, -4049.512930477243, 1e-17, -1e-16, np.nextafter(PI, 9.0),
+               np.nextafter(-PI, -9.0), 1e16, 1e18, 1e100, 7.0, -7.0, 0.0, -0.0, np.nan, np.inf, -np.inf, 2 * PI]
+    for x in special + list(rng.uniform(-20.0, 20.0, 12)):
+        c.append(Case("ssa", [x]))
+    for x in [190.0, -180.0, 180.0, 540.0, -190.5, 1e10, 359.999, -1e-20] + list(rng.uniform(-1000, 1000, 6)):
+        c.append(Case("ssa", [x], {"unit": "deg"}))
+    for x in [-1e-16, -1e-20, 7.0, 2 * PI, -2 * PI, 0.0, -0.0, PI, -PI, np.nan, np.inf, 1e16] + list(rng.uniform(-20, 20, 8)):
+        c.append(Case("wrap_0_2pi", [x]))
+    for x in [-90.0, 360.0, -1e-20, 720.5, -360.0] + list(rng.uniform(-1000, 1000, 4)):
+        c.append(Case("wrap_0_2pi", [x], {"unit": "deg"}))
+    c.append(Case("unwrap", [-179.0, 179.0], {"unit": "deg"}))
+    c.append(Case("unwrap", [PI, -PI]))
+    for _ in range(8):
+        c.append(Case("unwrap", [rng.uniform(-PI, PI), rng.uniform(-30, 30)]))
+    one = lambda x: mt.angles.circular_mean(x)  # noqa: E731 - the unweighted overload
+    for x in ([PI - 0.1, -PI + 0.1], [0.0, PI], [0.3], [1.0, 2.0, 3.0]):
+        c.append(Case("circular_mean", [x], call=one))
+    for x, w in (([0.0, 1.0], [3.0, 1.0]), ([1.0, 1.0], [1e-200, 1e-200]), ([0.0, 0.5], [1e308, 1e308]),
+                 ([0.0, PI], [1e200, 1e200]), ([0.0, 0.5], [0.0, 0.0]), ([0.0, PI - 1.5e-12], [1.0, 1.0]),
+                 ([0.1, 0.2], [1.0, -1.0]), ([3.0, -3.0, 0.1], [0.0, 2.0, 0.0])):
+        c.append(Case("circular_mean", [x, w]))
+    for _ in range(5):
+        c.append(Case("circular_mean", [rng.uniform(-PI, PI, 6), rng.uniform(0.0, 3.0, 6)]))
+    for v, o in (([0.0, 1.0], {}), ([1.0, 0.0], {"frame": "ENU"}), ([0.0, -1.0], {"wrap": "positive"}),
+                 ([0.0, -1.0], {}), ([4.0, 3.0], {"frame": "ENU"}), ([-1.0, -0.0], {}), ([-0.0, 0.0], {}),
+                 ([-0.0, -0.0], {}), ([0.0, -0.0], {}), ([1.0, 2.0, 3.0, 4.0], {}), ([2.0, 1.0, 0.5], {}),
+                 ([-1.0, -1.0], {"frame": "ENU", "wrap": "positive"}), ([0.0, 0.0], {"wrap": "positive"})):
+        c.append(Case("course_of", [v], o))
+    for _ in range(6):
+        c.append(Case("course_of", [rng.normal(size=2)]))
+    for p, p0, o in (([3.0, 4.0], [0.0, 0.0], {}), ([4.0, 6.0, 0.0], [1.0, 2.0, 5.0], {}),
+                     ([3e-200, 4e-200], [0.0, 0.0], {}), ([3e200, 4e200], [0.0, 0.0], {}),
+                     ([4.0, -6.0, 7.0], [1.0, -2.0, 7.0], {"wrap": "positive"}),
+                     ([-6.0, 4.0, 7.0], [-2.0, 1.0, 7.0], {"frame": "ENU"}), ([1.0, 1.0], [1.0, 1.0], {})):
+        c.append(Case("bearing_and_range", [p, p0], o))
+    for _ in range(6):
+        c.append(Case("bearing_and_range", [rng.normal(size=3) * 100, rng.normal(size=3) * 100]))
+    zeros = [[a, b, d] for a in (0.0, -0.0) for b in (0.0, -0.0) for d in (0.0, -0.0)]
+    for v in [[1.0, 0.0, 1.0], [2.0, 1.0, 0.5], [-1.0, -0.5, 0.2], [0.0, 3.0, 0.0]] + zeros:
+        c.append(Case("flow_angles", [v]))
+    for _ in range(6):
+        c.append(Case("flow_angles", [rng.normal(size=3)]))
+    c.append(Case("from_flow_angles", [2.0, 0.0, 0.0]))
+    for _ in range(6):
+        c.append(Case("from_flow_angles", [rng.uniform(0, 5), rng.uniform(-PI, PI), rng.uniform(-1.5, 1.5)]))
+    for v, o in (([0.0, 3.0, -4.0], {}), ([3.0, 4.0, -12.0], {}), ([-1.0, 0.5, 2.0], {}), ([4.0, 3.0, 12.0], {"frame": "ENU"}),
+                 ([0.0, 0.0, 5.0], {}), ([0.0, 0.0, 0.0], {})):
+        c.append(Case("azimuth_elevation", [v], o))
+    for _ in range(6):
+        c.append(Case("azimuth_elevation", [rng.normal(size=3) * 10]))
+    c.append(Case("from_azimuth_elevation", [PI / 2, 0.0, 2.0]))
+    for _ in range(4):
+        args = [rng.uniform(-PI, PI), rng.uniform(-1.5, 1.5), rng.uniform(0, 100)]
+        c.append(Case("from_azimuth_elevation", args))
+        c.append(Case("from_azimuth_elevation", args, {"frame": "ENU"}))
+    for p, p0, p1, o in (([3.0, 1.0], [1.0, 1.0], [1.0, 5.0], {}), ([3.0, 0.0], [0.0, 0.0], [10.0, 0.0], {}),
+                         ([1.0, 1.0, -1.0], [0.0, 0.0, 0.0], [10.0, 0.0, -10.0], {}), ([1.0, 2.0], [0.0, 0.0], [0.0, 1.0], {}),
+                         ([3.0, 4.0], [0.0, 0.0], [0.0, 1.0], {}), ([1.0, 2.0], [1.0, 1.0], [1.0, 1.0], {}),
+                         ([1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [0.0, 0.0, 5.0], {}), ([1.0, 2.0, 3.0], [1.0, 2.0, 3.0], [1.0, 2.0, 3.0], {}),
+                         ([3.0, 1.0], [1.0, 1.0], [5.0, 1.0], {"frame": "ENU"}),
+                         ([1.0, 2.0, 3.0], [0.5, 0.0, 1.0], [4.0, -3.0, 2.0], {"frame": "ENU"})):
+        c.append(Case("path_error", [p, p0, p1], o))
+    for k in (2, 3, 3, 2, 3):
+        c.append(Case("path_error", [rng.normal(size=k) * 10, rng.normal(size=k) * 10, rng.normal(size=k) * 10]))
+    for p0, b, d, o in (([1.0, 1.0], PI / 2, 10.0, {}), ([1.0, -2.0, 7.0], -0.9272952180016122, 5.0, {}),
+                        ([-2.0, 1.0, 7.0], -0.9272952180016122, 5.0, {"frame": "ENU"}), ([0.0, 0.0], 0.3, -4.0, {})):
+        c.append(Case("destination", [p0, b, d], o))
+    for k in (2, 3, 3):
+        c.append(Case("destination", [rng.normal(size=k) * 10, rng.uniform(-PI, PI), rng.uniform(0, 50)]))
+    return c
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
+    "angles": (cases_angles, {}),
 }
 
 
