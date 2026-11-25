@@ -1,6 +1,6 @@
 find_package(GTest REQUIRED)
 
-set(MORE_TRANSFORMATIONS_TEST_MODULES angles)
+set(MORE_TRANSFORMATIONS_TEST_MODULES angles rotations)
 
 foreach(module IN LISTS MORE_TRANSFORMATIONS_TEST_MODULES)
   add_executable(test_${module} test_${module}.cpp)

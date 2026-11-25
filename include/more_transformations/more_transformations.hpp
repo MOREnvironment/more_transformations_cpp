@@ -6,3 +6,4 @@
 #include "more_transformations/version.hpp"
 
 #include "more_transformations/angles.hpp"
+#include "more_transformations/rotations.hpp"

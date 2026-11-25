@@ -255,8 +255,47 @@ def cases_angles(mt: Any) -> list[Case]:
     return c
 
 
+def cases_rotations(mt: Any) -> list[Case]:
+    rng = _rng(2)
+    c: list[Case] = []
+    for fn in ("Rx", "Ry", "Rz"):
+        for a in [0.0, 0.3, -1.2, 2.0, PI / 2, PI, -0.0, 1e-300] + list(rng.uniform(-10, 10, 3)):
+            c.append(Case(fn, [a]))
+    for v in ([1.0, 2.0, 3.0], [0.0, 0.0, 0.0]):
+        c.append(Case("skew", [v]))
+        c.append(Case("H_matrix", [v]))
+    for _ in range(3):
+        c.append(Case("skew", [rng.normal(size=3)]))
+        c.append(Case("H_matrix", [rng.normal(size=3)]))
+    S = mt.rotations.skew([1.0, 2.0, 3.0])
+    c.append(Case("vex", [S]))
+    c.append(Case("vex", [np.eye(3)]))
+    c.append(Case("vex", [S + 1e-10 * np.eye(3)]))
+    c.append(Case("vex", [S + 1e-6 * np.eye(3)], {"tol": 1e-5}))
+    c.append(Case("vex", [S + 1e-6 * np.eye(3)]))
+    c.append(Case("vex", [S], {"tol": float("nan")}))
+    c.append(Case("vex", [mt.rotations.skew(rng.normal(size=3))]))
+    phis = [[0.1, -0.2, 0.3], [0.0, 0.0, 0.0], [1e-14, 0.0, 0.0], [0.0, 2.0, 0.5], [0.0, 0.0, PI / 2], [0.0, 0.0, PI],
+            [0.9e-12, 0.0, 0.0], [1.1e-12, 0.0, 0.0], [1e-6, -2e-6, 3e-6], [3.0, 0.5, -0.2]] + [rng.normal(size=3) for _ in range(4)]
+    for w in phis:
+        c.append(Case("from_rotation_vector", [w]))
+    Rs = [mt.rotations.from_rotation_vector(w) for w in phis] + [
+        mt.rotations.Rx(PI), mt.rotations.Ry(PI), mt.rotations.Rz(PI - 1e-9), mt.euler.R_bn(0.3, -0.2, 2.5)]
+    for R in Rs:
+        c.append(Case("to_rotation_vector", [R]))
+        c.append(Case("angle_axis", [R]))
+    R0 = mt.euler.R_bn(0.1, 0.2, 0.3)
+    for R, o in ((R0 * 1.001, {}), (R0 * 1.001, {"step": 0}), (R0 * 1.0000001, {"step": 3}),
+                 (R0 * 1.0000001, {"step": 100, "every": 50}), (R0 + 1e-4 * rng.normal(size=(3, 3)), {}),
+                 (np.diag([1.0, 1.0, -1.0]), {"step": 0}), (R0 * 1.001, {"tol": 1e-2}),
+                 (R0, {"step": -1}), (R0, {"every": 0}), (R0, {"tol": float("inf")})):
+        c.append(Case("normalize", [R], o))
+    return c
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
+    "rotations": (cases_rotations, {}),
 }
 
 
