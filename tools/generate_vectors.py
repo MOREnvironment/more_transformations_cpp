@@ -353,10 +353,100 @@ def _unit_q(rng: np.random.Generator) -> np.ndarray:
     return q / np.linalg.norm(q)
 
 
+def cases_quaternion(mt: Any) -> list[Case]:
+    rng = _rng(4)
+    Q = mt.quaternion
+    c: list[Case] = []
+    qs = [np.array([0.9, 0.1, -0.3, 0.2]), np.array([1.0, 0.0, 0.0, 0.0]), np.array([np.cos(PI / 4), 0.0, 0.0, np.sin(PI / 4)]),
+          np.array([-0.5, 0.5, 0.5, -0.5]), np.array([2.0, 0.0, 0.0, 0.0])] + [rng.normal(size=4) for _ in range(4)]
+    for q in qs:
+        for fn in ("normalize", "conjugate", "R_bn", "R_nb", "T_quat", "to_euler", "to_rotation_vector", "to_double_gibbs",
+                   "J_body_to_eta", "J_eta_to_body", "to_xyzw", "from_xyzw"):
+            c.append(Case(fn, [q]))
+    for q in (np.zeros(4), np.array([1e-16, 0.0, 0.0, 0.0])):
+        for fn in ("normalize", "R_bn", "R_nb", "to_euler", "to_rotation_vector", "J_body_to_eta"):
+            c.append(Case(fn, [q]))
+    c.append(Case("to_double_gibbs", [[0.0, 1.0, 0.0, 0.0]]))
+    for small in ([1.0, 1e-9, -2e-9, 0.0], [-1.0, 1e-9, 0.0, 3e-9], [1.0, 2e-8, 0.0, 0.0]):
+        c.append(Case("to_rotation_vector", [small]))
+    gimbal = [Q.from_euler(0.1, s * (PI / 2 - d), 0.2) for s in (1.0, -1.0) for d in (0.0, 1e-8, 1e-6)]
+    for q in gimbal:  # the gimbal switch scales with the precision: double-only rows
+        c.append(Case("to_euler", [q], single=False))
+    for _ in range(4):
+        q1, q2 = rng.normal(size=4), rng.normal(size=4)
+        c.append(Case("multiply", [q1, q2]))
+        c.append(Case("angle_between", [q1, q2]))
+        c.append(Case("error", [q1, q2]))
+    q1 = Q.from_euler(0.3, -0.2, 1.0)
+    c.append(Case("angle_between", [q1, -q1]))
+    c.append(Case("angle_between", [q1, q1]))
+    for a, b in (([1.0, 0.0, 0.0], [1.0, 0.0, 0.0]), ([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]), ([0.0, 1.0, 0.0], [0.0, -1.0, 0.0]),
+                 ([0.0, 0.0, 2.0], [0.0, 0.0, -3.0]), ([1.0, 2.0, 3.0], [0.0, 0.0, 0.0]), ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+                 ) + tuple((rng.normal(size=3), rng.normal(size=3)) for _ in range(4)):
+        c.append(Case("between_vectors", [a, b]))
+    # 1 + a.b = 5e-7: the general branch in double; in float below the antiparallel threshold scaled to binary32
+    c.append(Case("between_vectors", [[1.0, 1e-3, 0.0], [-1.0, 0.0, 0.0]], single=False))
+    Rs = [mt.euler.R_bn(0.1, 0.2, 0.3), mt.rotations.Rx(PI - 0.1), mt.rotations.Ry(PI - 0.1), mt.rotations.Rz(PI - 0.1),
+          mt.rotations.Rx(PI), np.eye(3)] + [Q.R_bn(rng.normal(size=4)) for _ in range(3)]
+    for R in Rs:
+        c.append(Case("from_R_bn", [R]))
+    for t in [(0.0, 0.0, PI / 2), (0.3, -0.2, 2.5), (0.1, PI / 2, 0.2), (PI, 0.0, -PI)] + [tuple(rng.uniform(-PI, PI, 3)) for _ in range(4)]:
+        c.append(Case("from_euler", list(t)))
+    for _ in range(4):
+        q, v, w = rng.normal(size=4), rng.normal(size=3), rng.normal(size=3)
+        c.append(Case("body_to_ned", [v, q]))
+        c.append(Case("ned_to_body", [v, q]))
+        c.append(Case("q_dot", [q, w]))
+        c.append(Case("integrate", [q, w, 0.01]))
+        c.append(Case("normalization_feedback", [q, w]))
+        c.append(Case("normalization_feedback", [q, w], {"gamma": 10.0}))
+        c.append(Case("omega_matrix", [w]))
+        c.append(Case("from_double_gibbs", [w]))
+    c.append(Case("integrate", [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.01]))
+    c.append(Case("integrate", [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.01]))
+    c.append(Case("from_double_gibbs", [[0.0, 0.0, 0.0]]))
+    for w in ([0.1, -0.2, 0.3], [0.0, 0.0, 0.0], [0.0, 0.0, PI], [1e-12, 0.0, 0.0], [0.0, 0.0, PI / 3], [4.0, -1.0, 2.0]):
+        c.append(Case("from_rotation_vector", [w]))
+    q0 = np.array([1.0, 0.0, 0.0, 0.0])
+    c.append(Case("slerp", [q0, Q.from_rotation_vector([0.0, 0.0, 1e-5]), 1e5]))
+    c.append(Case("slerp", [q0, Q.from_rotation_vector([0.0, 0.0, 1.0]), 0.5]))
+    a0, a1 = Q.from_rotation_vector([0.3, -0.2, 0.5]), Q.from_rotation_vector([-0.4, 0.1, 0.9])
+    for t in (0.0, 1.0, 0.5, -0.5, 2.0):
+        c.append(Case("slerp", [a0, a1, t]))
+    c.append(Case("slerp", [a0, -a1, 1.0]))
+    c.append(Case("slerp", [a0, a0, 3.0]))
+    c.append(Case("slerp", [a0, np.zeros(4), 0.5]))
+    for angle in (1e-9, 1e-3, 1.0, 3.0, PI):
+        axis = rng.normal(size=3)
+        b0 = Q.from_rotation_vector(rng.normal(size=3))
+        b1 = Q.multiply(b0, Q.from_rotation_vector(angle * axis / np.linalg.norm(axis)))
+        c.append(Case("slerp", [b0, b1, float(rng.uniform(-2, 3))]))
+    one = lambda qs: Q.mean(qs)  # noqa: E731 - the unweighted overload
+    two = [Q.from_rotation_vector([0.0, 0.0, a]) for a in (0.1, 0.3)]
+    c.append(Case("mean", [np.array(two)], call=one))
+    base = Q.from_euler(0.2, -0.1, 1.0)
+    near = np.array([Q.multiply(base, Q.from_rotation_vector(0.1 * rng.normal(size=3))) for _ in range(5)])
+    near[1] = -near[1]
+    c.append(Case("mean", [near], call=one))
+    c.append(Case("mean", [near, rng.uniform(0.1, 2.0, 5)]))
+    c.append(Case("mean", [near, [1.0, -1.0, 1.0, 1.0, 1.0]]))
+    c.append(Case("mean", [near[:1]], call=one))
+    c.append(Case("mean", [np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]])], call=one))
+    for _ in range(3):
+        q = _unit_q(rng)
+        eta7 = np.concatenate([rng.normal(size=3), q])
+        c.append(Case("eta_dot", [eta7, rng.normal(size=6)]))
+        c.append(Case("eta_dot", [q, rng.normal(size=6)]))
+        c.append(Case("nu_from_eta_dot", [eta7, rng.normal(size=7)]))
+        c.append(Case("nu_from_eta_dot", [q, rng.normal(size=7)]))
+    return c
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
     "euler": (cases_euler, {}),
+    "quaternion": (cases_quaternion, {}),
 }
 
 
