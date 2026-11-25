@@ -72,6 +72,7 @@ class Case:
     options: dict[str, Any] = field(default_factory=dict)
     call: Callable[..., Any] | None = None  # how to call Python, when it is not module.function(*args, **options)
     single: bool = True  # False: never a single-precision row (a branch threshold that C++ scales to the precision)
+    fixed: tuple[int, ...] = ()  # arguments the single-precision sensitivity test does not move (zones, flags)
 
 
 def _flatten(result: Any) -> list[float]:
@@ -97,11 +98,14 @@ def _round32(args: list[Any]) -> list[Any]:
         return [np.asarray(a, dtype=np.float32).astype(float) for a in args]
 
 
-def _nudge(args: list[Any], rng: np.random.Generator, draw: int) -> list[Any]:
+def _nudge(args: list[Any], rng: np.random.Generator, draw: int, fixed: tuple[int, ...] = ()) -> list[Any]:
     """The binary32 arguments moved by PERTURB_ULPS ulps: all up (draw 0), all down (draw 1), else each element in a
     random direction."""
     out = []
-    for a in args:
+    for i, a in enumerate(args):
+        if i in fixed:
+            out.append(a)
+            continue
         x = np.array(a, dtype=np.float32, ndmin=1)
         up = np.full(x.shape, draw == 0) if draw < 2 else rng.random(x.shape) < 0.5
         target = np.where(up, np.float32(np.inf), np.float32(-np.inf)).astype(np.float32)
@@ -158,18 +162,18 @@ def _single_precision(
         return False, ""
     reference = _evaluate(module, case, rounded)
     if isinstance(reference, str):  # an exception: kept if every nudged input raises alike
-        same = all(_evaluate(module, case, _nudge(rounded, rng, k)) == reference for k in range(PERTURB_DRAWS))
+        same = all(_evaluate(module, case, _nudge(rounded, rng, k, case.fixed)) == reference for k in range(PERTURB_DRAWS))
         return same, reference
     if any(np.isfinite(r) and abs(r) > 1e37 for r in reference):
         return False, ""
     floor = _floors(kinds, case.options.get("unit", "deg"), "f32", reference)
     for k in range(PERTURB_DRAWS):
-        if not _spread_ok(reference, _evaluate(module, case, _nudge(rounded, rng, k)), floor):
+        if not _spread_ok(reference, _evaluate(module, case, _nudge(rounded, rng, k, case.fixed)), floor):
             return False, ""
     # a second generator, so that the draws of the modules written before it are unchanged: two points moved
     # alike keep their difference, and a difference of nearby positions needs more random directions to show it
     for _ in range(EXTRA_DRAWS if extra is not None else 0):
-        if not _spread_ok(reference, _evaluate(module, case, _nudge(rounded, extra, 2)), floor):
+        if not _spread_ok(reference, _evaluate(module, case, _nudge(rounded, extra, 2, case.fixed)), floor):
             return False, ""
     return True, reference
 
@@ -1101,7 +1105,67 @@ def cases_flat_earth(mt: Any) -> list[Case]:
 
 _FLAT_KINDS = {"llh_to_ned": "mmm", "ned_to_llh": "aam", "llh_to_enu": "mmm", "enu_to_llh": "aam"}
 
-KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS, "flat_earth": _FLAT_KINDS}
+def cases_utm(mt: Any) -> list[Case]:
+    rng = _rng(12)
+    u = mt.utm
+    c: list[Case] = []
+    pts = [(63.4, 10.4), (60.0, 9.0), (0.0, 0.0), (0.0, 3.0), (-0.0, 6.0), (45.0, -75.0), (-33.9, 151.2), (-80.0, 20.0),
+           (84.0, 20.0), (80.0, -179.999), (10.0, 179.999), (10.0, 180.0), (10.0, -180.0), (70.65, 23.7), (62.0, 3.0),
+           (1e-9, 5.999999), (1e-9, 6.0), (-1e-9, -6.0), (45.0, 540.0), (45.0, -1e5), (60.0, 1e9), (71.0, 25.0)]
+    pts += [(rng.uniform(-80, 84), rng.uniform(-180, 180)) for _ in range(40)]
+    for lat, lon in pts:
+        # 5.999999 is 1e-6 degree from a zone boundary, below the binary32 resolution of lon + 180 (1.5e-5): there
+        # single precision may fall into the next zone, as the double formula at rounded inputs does not
+        single = lon != 5.999999
+        c.append(Case("from_llh", [lat, lon], single=single))
+        n, e, z, north = u.from_llh(lat, lon)
+        c.append(Case("to_llh", [n, e, z, north], fixed=(2, 3)))
+        c.append(Case("from_llh", [np.radians(lat), np.radians(lon)], {"unit": "rad"}, single=single))
+        c.append(Case("to_llh", [n, e, z, north], {"unit": "rad"}, fixed=(2, 3)))
+    for z in (1, 32, 33, 60):  # a forced zone: at the edges of its own and of the next ones, across the date line
+        for lat, lon in [(63.0, 6.0), (63.0, 24.0), (63.0, 15.0), (10.0, 179.9), (10.0, -179.9), (-45.0, 3.0), (84.0, 12.0)]:
+            c.append(Case("from_llh", [lat, lon], {"zone": z}))
+            n, e, _, north = u.from_llh(lat, lon, zone=z)
+            if abs(((lon - ((z - 1) * 6 - 177) + 180) % 360) - 180) <= 9.0:  # the series inverts only near its meridian
+                c.append(Case("to_llh", [n, e, z, north], fixed=(2, 3)))
+    for lat in (-80.0001, 84.0001, -90.0, 90.0, np.nan, np.inf, -np.inf, 1e9):
+        c.append(Case("from_llh", [lat, 10.0]))
+        c.append(Case("from_llh", [lat, 10.0], {"zone": 33}))
+    for zone in (0, 61, -1, 100):
+        c.append(Case("from_llh", [60.0, 10.0], {"zone": zone}))
+        c.append(Case("from_llh", [60.0, 10.0], {"zone": zone, "unit": "deg"}))
+        c.append(Case("to_llh", [6.6e6, 5e5, float(zone), 1.0], fixed=(2, 3)))
+    for zone in (0.0, 61.0, -3.0, 0.5):
+        c.append(Case("to_llh", [6.6e6, 5e5, zone, 0.0], fixed=(2, 3)))
+    c.append(Case("from_llh", [60.0, np.nan]))  # no zone for a nan longitude
+    c.append(Case("from_llh", [60.0, np.inf]))
+    c.append(Case("from_llh", [60.0, np.nan], {"zone": 33}))
+    c.append(Case("from_llh", [np.radians(63.4), np.radians(10.4)], {"unit": "rad", "zone": 33}))
+    for _ in range(12):  # within 350 km of the central meridian and with a footpoint latitude below 80 degrees
+        e = rng.uniform(1.5e5, 8.5e5)
+        for z, north, n in ((int(rng.integers(1, 61)), 1.0, rng.uniform(0.0, 8.9e6)),
+                            (int(rng.integers(1, 61)), 0.0, rng.uniform(1.2e6, 1e7))):
+            c.append(Case("to_llh", [n, e, float(z), north], fixed=(2, 3)))
+    c.append(Case("to_llh", [np.nan, 5e5, 32.0, 1.0], fixed=(2, 3)))
+    c.append(Case("to_llh", [7e6, np.inf, 32.0, 1.0], fixed=(2, 3)))
+    for _ in range(12):
+        z, north = float(rng.integers(1, 61)), float(rng.integers(0, 2))
+        n, e = rng.uniform(0, 1e7), rng.uniform(3e5, 7e5)
+        n2, e2 = n + rng.uniform(-1e4, 1e4), e + rng.uniform(-1e4, 1e4)
+        c.append(Case("distance", [n, e, z, north, n2, e2, z, north], fixed=(2, 3, 6, 7)))
+    c.append(Case("distance", [100.0, 500000.0, 32.0, 1.0, 0.0, 500300.0, 32.0, 1.0], fixed=(2, 3, 6, 7)))
+    c.append(Case("distance", [0.0, 0.0, 32.0, 1.0, 0.0, 0.0, 32.0, 1.0], fixed=(2, 3, 6, 7)))
+    c.append(Case("distance", [1e300, 0.0, 32.0, 1.0, -1e300, 0.0, 32.0, 1.0], fixed=(2, 3, 6, 7)))
+    c.append(Case("distance", [1.0, 2.0, 32.0, 1.0, 1.0, 2.0, 33.0, 1.0], fixed=(2, 3, 6, 7)))
+    c.append(Case("distance", [1.0, 2.0, 32.0, 1.0, 1.0, 2.0, 32.0, 0.0], fixed=(2, 3, 6, 7)))
+    c.append(Case("distance", [1.0, 2.0, 0.0, 1.0, 1.0, 5.0, 0.0, 1.0]))  # the zone is not range-checked here
+    c.append(Case("distance", [np.nan, 2.0, 32.0, 1.0, 1.0, 2.0, 32.0, 1.0], fixed=(2, 3, 6, 7)))
+    return c
+
+
+_UTM_KINDS = {"from_llh": "mm", "to_llh": "aa", "distance": "m"}
+
+KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS, "flat_earth": _FLAT_KINDS, "utm": _UTM_KINDS}
 
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
@@ -1115,6 +1179,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "attitude_determination": (cases_attitude_determination, {}),
     "ecef": (cases_ecef, {}),
     "flat_earth": (cases_flat_earth, {}),
+    "utm": (cases_utm, {}),
 }
 
 

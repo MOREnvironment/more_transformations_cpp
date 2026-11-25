@@ -95,7 +95,8 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 | `constants` | WGS-84 ellipsoid, normal gravity, UTM and unit constants, bit-equal to the Python values | ✔ |
 | `ecef` | exact WGS-84 geodesy: geodetic ↔ ECEF ↔ local NED/ENU, rotations, bearing and range, geocentric latitude, normal gravity, Earth rate, radii of curvature | ✔ |
 | `flat_earth` | the local flat-Earth map with the signatures of `ecef`: geodetic ↔ NED/ENU about a reference | ✔ |
-| `geodesic`, `utm` | Karney (2013) geodesic, UTM (Snyder 1987) | planned |
+| `utm` | UTM (Snyder 1987): `from_llh`, `to_llh`, `distance`; the ellipsoid can be passed in (WGS-84 by default) | ✔ |
+| `geodesic` | Karney (2013) geodesic | planned |
 | `magnetic`, `geoid` | World Magnetic Model 2025, EGM96 undulation | planned |
 | `attitude_determination` | QUEST, static roll/pitch/yaw, tilt-compensated heading | planned |
 

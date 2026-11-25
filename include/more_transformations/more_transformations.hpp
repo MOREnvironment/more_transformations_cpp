@@ -17,3 +17,4 @@
 #include "more_transformations/quaternion.hpp"
 #include "more_transformations/rigid_body.hpp"
 #include "more_transformations/rotations.hpp"
+#include "more_transformations/utm.hpp"
