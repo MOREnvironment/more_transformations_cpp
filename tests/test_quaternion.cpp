@@ -95,6 +95,13 @@ TYPED_TEST(Quaternion, EulerRoundTripAndPitchNinety) {
   EXPECT_TRUE(std::isfinite(quaternion::to_euler(big).theta));
 }
 
+TYPED_TEST(Quaternion, ToEulerRejectsAZeroNormQuaternion) {
+  using S = TypeParam;
+  EXPECT_THROW(quaternion::to_euler(Quat<S>::Zero().eval()), std::invalid_argument);
+  EXPECT_THROW(quaternion::to_euler(Quat<S>(S(1e-16), S(0), S(0), S(0))), std::invalid_argument);
+  EXPECT_NO_THROW(quaternion::to_euler(Quat<S>(S(1e-14), S(0), S(0), S(0))));
+}
+
 TYPED_TEST(Quaternion, RosOrderAndEigenAdapters) {
   using S = TypeParam;
   const Quat<S> q = quaternion::normalize(Quat<S>(S(0.9), S(0.1), S(-0.3), S(0.2)));

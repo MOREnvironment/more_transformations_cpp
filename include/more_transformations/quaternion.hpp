@@ -197,12 +197,11 @@ Quat<S> from_euler(S phi, S theta, S psi) noexcept {
 }
 
 /// ZYX Euler angles of a quaternion, normalised first: the entries of R(q) (Fossen 2011, eq. 2.58, p. 29) go to the
-/// extraction of euler::from_R_bn (Algorithm 2.3, eqs. 2.77-2.80, p. 33). A zero quaternion gives nan, as in Python.
+/// extraction of euler::from_R_bn (Algorithm 2.3, eqs. 2.77-2.80, p. 33). Throws std::invalid_argument if |q| < 1e-15.
 template <class D>
 euler::EulerAngles<typename D::Scalar> to_euler(const Eigen::MatrixBase<D>& q_) {
   using S = typename D::Scalar;
-  const Vec4<S> q0 = detail::q4(q_, "q");
-  const Vec4<S> q = q0 / q0.norm();
+  const Vec4<S> q = detail::unit(detail::q4(q_, "q"));
   const S eta = q(0), e1 = q(1), e2 = q(2), e3 = q(3);
   return euler::detail::from_entries(S(1) - S(2) * (e2 * e2 + e3 * e3), S(2) * (e1 * e2 - eta * e3),
                                      S(2) * (e1 * e2 + eta * e3), S(1) - S(2) * (e1 * e1 + e3 * e3),
