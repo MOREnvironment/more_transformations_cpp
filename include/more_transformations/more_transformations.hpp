@@ -10,6 +10,7 @@
 #include "more_transformations/constants.hpp"
 #include "more_transformations/ecef.hpp"
 #include "more_transformations/euler.hpp"
+#include "more_transformations/flat_earth.hpp"
 #include "more_transformations/frames.hpp"
 #include "more_transformations/linalg.hpp"
 #include "more_transformations/pose.hpp"

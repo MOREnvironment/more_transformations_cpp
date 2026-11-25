@@ -1060,7 +1060,48 @@ _ECEF_KINDS = {
     "ned_to_llh": "aam", "llh_to_enu": "mmm", "enu_to_llh": "aam", "bearing_and_range": "bm", "radii_of_curvature": "mm",
 }
 
-KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS}
+def cases_flat_earth(mt: Any) -> list[Case]:
+    rng = _rng(11)
+    c: list[Case] = []
+    refs = SITES[:10] + _geodetic(rng, 10, 85.0, 3e3)
+    for lat0, lon0, h0 in refs:
+        ref = [lat0, lon0, h0]
+        for radius in (50.0, 5e3, 2e5):
+            ned = np.append(rng.uniform(-radius, radius, 2), rng.uniform(-100.0, 100.0))
+            if abs(lat0) > 89.0:  # east/(cos lat) is meaningless on the pole
+                ned[1] = 0.0
+            llh = mt.flat_earth.ned_to_llh(*ned, *ref)
+            c.append(Case("ned_to_llh", [*ned, *ref]))
+            c.append(Case("llh_to_ned", [*llh, *ref]))
+            c.append(Case("enu_to_llh", [ned[1], ned[0], -ned[2], *ref]))
+            c.append(Case("llh_to_enu", [*llh, *ref]))
+    for lat0, lon0, h0 in _geodetic(rng, 5, 80.0, 3e3):
+        ref = [np.radians(lat0), np.radians(lon0), h0]
+        ned = rng.uniform(-2e3, 2e3, 3)
+        llh = mt.flat_earth.ned_to_llh(*ned, *ref, unit="rad")
+        c.append(Case("ned_to_llh", [*ned, *ref], {"unit": "rad"}))
+        c.append(Case("llh_to_ned", [*llh, *ref], {"unit": "rad"}))
+        c.append(Case("enu_to_llh", [*ned, *ref], {"unit": "rad"}))
+        c.append(Case("llh_to_enu", [*llh, *ref], {"unit": "rad"}))
+    # across the date line: the short way, and the result longitude in (-180, 180]
+    c.append(Case("llh_to_ned", [0.0, -179.999, 0.0, 0.0, 179.999, 0.0]))
+    c.append(Case("llh_to_ned", [0.0, 179.999, 0.0, 0.0, -179.999, 0.0]))
+    c.append(Case("llh_to_enu", [10.0, -179.99, 5.0, 10.0, 179.99, 0.0]))
+    c.append(Case("ned_to_llh", [0.0, 2000.0, 0.0, 0.0, 179.999, 0.0]))
+    c.append(Case("ned_to_llh", [0.0, -2000.0, 0.0, 0.0, -179.999, 0.0]))
+    c.append(Case("enu_to_llh", [2000.0, 0.0, 0.0, 20.0, 179.999, 0.0]))
+    c.append(Case("llh_to_ned", [0.0, 180.0, 0.0, 0.0, -180.0, 0.0]))  # the same meridian
+    c.append(Case("llh_to_ned", [89.99, 30.0, 0.0, 90.0, 0.0, 0.0]))  # at the pole
+    c.append(Case("llh_to_ned", [63.4, 10.4, 20.0, 63.4, 10.4, 20.0]))  # no offset
+    c.append(Case("ned_to_llh", [0.0, 0.0, 0.0, 63.4, 10.4, 20.0]))
+    c.append(Case("llh_to_ned", [np.nan, 10.0, 0.0, 63.0, 10.0, 0.0]))
+    c.append(Case("ned_to_llh", [np.inf, 0.0, 0.0, 63.0, 10.0, 0.0]))
+    return c
+
+
+_FLAT_KINDS = {"llh_to_ned": "mmm", "ned_to_llh": "aam", "llh_to_enu": "mmm", "enu_to_llh": "aam"}
+
+KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS, "flat_earth": _FLAT_KINDS}
 
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
@@ -1073,6 +1114,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "rigid_body": (cases_rigid_body, {}),
     "attitude_determination": (cases_attitude_determination, {}),
     "ecef": (cases_ecef, {}),
+    "flat_earth": (cases_flat_earth, {}),
 }
 
 
