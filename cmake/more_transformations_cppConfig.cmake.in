@@ -1,7 +1,15 @@
 @PACKAGE_INIT@
 
+# The data directory of this installation, found from the prefix before another package's config file (Eigen's)
+# reuses the variable PACKAGE_PREFIX_DIR; a moved or overlaid prefix still works.
+set(_more_transformations_cpp_data_dir "@PACKAGE_MORE_TRANSFORMATIONS_DATA_INSTALL_DIR@")
+
 include(CMakeFindDependencyMacro)
 find_dependency(Eigen3 NO_MODULE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/more_transformations_cppTargets.cmake")
+
+set_property(TARGET more_transformations::more_transformations APPEND PROPERTY INTERFACE_COMPILE_DEFINITIONS
+  "MORE_TRANSFORMATIONS_DATA_DIR=\"${_more_transformations_cpp_data_dir}\"")
+unset(_more_transformations_cpp_data_dir)
 check_required_components(more_transformations_cpp)

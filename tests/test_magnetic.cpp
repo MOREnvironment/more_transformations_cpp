@@ -1,0 +1,281 @@
+#include <chrono>
+#include <cmath>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include "more_transformations/detail/data.hpp"
+#include "more_transformations/magnetic.hpp"
+#include "vectors.hpp"
+
+namespace magnetic = more_transformations::magnetic;
+using more_transformations::Unit;
+using more_transformations::Vec3;
+
+namespace {
+
+using Days = std::chrono::duration<std::int64_t, std::ratio<86400>>;
+using std::chrono::system_clock;
+using Seconds = std::chrono::seconds;
+using TimePoint = std::chrono::time_point<system_clock, Seconds>;  // seconds: the range reaches the years 1 to 9999
+
+/// The time point of a calendar date and hour (UTC), built from the days since 1970-01-01 of the Gregorian calendar
+/// (the number of days of the years before, the months of the year, the day), independently of the library.
+TimePoint civil(int year, int month, int day, int hour = 0) {
+  static const int cumulative[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
+  auto leap = [](int y) { return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0; };
+  std::int64_t days = 0;
+  for (int y = 1970; y < year; ++y) days += leap(y) ? 366 : 365;
+  for (int y = year; y < 1970; ++y) days -= leap(y) ? 366 : 365;
+  days += cumulative[month - 1] + (month > 2 && leap(year) ? 1 : 0) + day - 1;
+  return TimePoint(std::chrono::duration_cast<Seconds>(Days(days) + std::chrono::hours(hour)));
+}
+
+template <class S>
+mt_test::Table<S> table() {
+  using mt_test::out;
+  using A = mt_test::Args<S>;
+  auto hr = [](const A& a) { return a.opt("high_resolution", "False") == "True"; };
+  return {
+      {"declination",
+       [=](const A& a) {
+         return out(magnetic::declination(a.s(0), a.s(1), a.s(2), magnetic::Date(a.num("date", 0.0)), hr(a), a.geodetic_unit()));
+       }},
+      {"field_ned",
+       [=](const A& a) {
+         const auto r = magnetic::field_ned(a.s(0), a.s(1), a.s(2), magnetic::Date(a.num("date", 0.0)), hr(a), a.geodetic_unit());
+         return out(r.B, r.declination, r.inclination);
+       }},
+      {"decimal_year",
+       [=](const A& a) {
+         if (a.count() == 1) return out(magnetic::decimal_year(static_cast<double>(a.s(0))));
+         const auto when = civil(static_cast<int>(a.s(0)), static_cast<int>(a.s(1)), static_cast<int>(a.s(2)),
+                                 static_cast<int>(a.s(3)));
+         return out(magnetic::decimal_year(when));
+       }},
+  };
+}
+
+template <class S>
+class Magnetic : public ::testing::Test {};
+TYPED_TEST_SUITE(Magnetic, mt_test::Scalars);
+
+/// The allowance of a property test: `single` for float, `dbl` for double.
+template <class S>
+constexpr double pick(double single, double dbl) {
+  return std::is_same<S, float>::value ? single : dbl;
+}
+
+}  // namespace
+
+TYPED_TEST(Magnetic, AgreeWithPython) { mt_test::run_vectors<TypeParam>("magnetic", table<TypeParam>()); }
+
+TEST(MagneticTables, EqualTheCoefficientFilesBitForBit) {
+  namespace d = magnetic::detail;
+  const struct {
+    const char* file;
+    const d::StandardModel* model;
+  } models[] = {{"WMM2010.COF", &d::wmm2010}, {"WMM2015v2.COF", &d::wmm2015v2}, {"WMM2020.COF", &d::wmm2020},
+                {"WMM2025.COF", &d::wmm2025}};
+  for (const auto& m : models) {
+    const auto file = d::read_cof(more_transformations::detail::data_file(m.file));
+    EXPECT_EQ(file.epoch, m.model->epoch) << m.file;
+    EXPECT_EQ(file.nmax, m.model->nmax) << m.file;
+    ASSERT_EQ(file.c.size(), m.model->c.size()) << m.file;
+    for (std::size_t k = 0; k < file.c.size(); ++k) {
+      EXPECT_EQ(file.c[k].g, m.model->c[k].g) << m.file << " line " << k;
+      EXPECT_EQ(file.c[k].h, m.model->c[k].h) << m.file << " line " << k;
+      EXPECT_EQ(file.c[k].gd, m.model->c[k].gd) << m.file << " line " << k;
+      EXPECT_EQ(file.c[k].hd, m.model->c[k].hd) << m.file << " line " << k;
+    }
+  }
+  const auto hr = d::read_cof(more_transformations::detail::data_file("WMMHR2025.COF"));
+  EXPECT_EQ(hr.epoch, 2025.0);
+  EXPECT_EQ(hr.nmax, 133);
+  EXPECT_EQ(hr.c.size(), 9044u);  // degrees 1..133 with n + 1 orders each
+}
+
+TEST(MagneticDate, CalendarDates) {
+  EXPECT_EQ(magnetic::decimal_year(civil(2026, 7, 2)), 2026.4986301369863);  // the Python docstring value
+  EXPECT_EQ(magnetic::decimal_year(civil(2026, 1, 1)), 2026.0);
+  EXPECT_EQ(magnetic::decimal_year(civil(2026, 12, 31)), 2026.0 + 364.0 / 365.0);
+  EXPECT_EQ(magnetic::decimal_year(civil(2024, 12, 31)), 2024.0 + 365.0 / 366.0);  // a leap year
+  EXPECT_EQ(magnetic::decimal_year(civil(2024, 3, 1)), 2024.0 + 60.0 / 366.0);
+  EXPECT_EQ(magnetic::decimal_year(civil(1900, 3, 1)), 1900.0 + 59.0 / 365.0);  // not a leap year (divisible by 100)
+  EXPECT_EQ(magnetic::decimal_year(civil(2000, 3, 1)), 2000.0 + 60.0 / 366.0);  // a leap year (divisible by 400)
+  EXPECT_EQ(magnetic::decimal_year(civil(1969, 12, 31)), 1969.0 + 364.0 / 365.0);  // before the epoch of the clock
+  EXPECT_EQ(magnetic::decimal_year(civil(1970, 1, 1)), 1970.0);
+  // the time of day is not used, as in Python; a time point just before midnight is still that day
+  EXPECT_EQ(magnetic::decimal_year(civil(2026, 7, 2, 23)), magnetic::decimal_year(civil(2026, 7, 2)));
+  const auto last_second = civil(2026, 7, 3) - Seconds(1);
+  EXPECT_EQ(magnetic::decimal_year(last_second), magnetic::decimal_year(civil(2026, 7, 2)));
+  // every day of two years, in seconds and in the resolution of the system clock
+  for (int year : {2023, 2024}) {
+    const int length = year == 2024 ? 366 : 365;
+    for (int d = 0; d < length; ++d) {
+      const auto tp = civil(year, 1, 1) + std::chrono::duration_cast<Seconds>(Days(d));
+      EXPECT_EQ(magnetic::decimal_year(tp), year + static_cast<double>(d) / length);
+      const system_clock::time_point fine(std::chrono::duration_cast<system_clock::duration>(tp.time_since_epoch()));
+      EXPECT_EQ(magnetic::decimal_year(fine), year + static_cast<double>(d) / length);  // the clock's own resolution
+    }
+  }
+  EXPECT_EQ(magnetic::decimal_year(2026.25), 2026.25);
+  EXPECT_EQ(magnetic::Date(2026).year, 2026.0);  // an int converts
+}
+
+TEST(MagneticDate, NowReadsTheSystemClock) {
+  const double before = magnetic::decimal_year(system_clock::now());
+  const double now = magnetic::decimal_year();
+  const double after = magnetic::decimal_year(system_clock::now());
+  EXPECT_GE(now, before);
+  EXPECT_LE(now, after);
+  EXPECT_EQ(magnetic::Date().year >= before, true);
+  EXPECT_GT(now, 2026.0);
+  if (now <= 2030.0) {  // a call without a date uses today
+    EXPECT_NEAR(magnetic::declination(63.43, 10.4), magnetic::declination(63.43, 10.4, 0.0, now), 1e-3);
+  } else {
+    EXPECT_THROW(magnetic::declination(63.43, 10.4), std::invalid_argument);
+  }
+}
+
+TYPED_TEST(Magnetic, DocumentedExample) {
+  using S = TypeParam;
+  const auto r = magnetic::field_ned(S(63.43), S(10.40), S(0), 2026.5);
+  EXPECT_GT(r.declination, S(0));
+  EXPECT_LT(r.declination, S(10));
+  EXPECT_GT(r.inclination, S(70));
+  EXPECT_LT(r.inclination, S(85));
+  EXPECT_EQ(r.declination, magnetic::declination(S(63.43), S(10.40), S(0), 2026.5));
+  // the field is about 51 uT at Trondheim and mostly down
+  const double total = r.B.template cast<double>().norm();
+  EXPECT_GT(total, 45e3);
+  EXPECT_LT(total, 56e3);
+  EXPECT_GT(r.B(2), S(40e3));
+}
+
+TYPED_TEST(Magnetic, AnglesAreThoseOfTheVector) {
+  using S = TypeParam;
+  for (const bool hr : {false, true}) {
+    for (const double lat : {-70.0, -20.0, 0.0, 35.0, 63.43, 80.0}) {
+      for (const double lon : {-150.0, -10.0, 0.0, 10.4, 120.0}) {
+        const auto r = magnetic::field_ned(S(lat), S(lon), S(500), 2026.5, hr);
+        const double x = r.B(0), y = r.B(1), z = r.B(2);
+        EXPECT_NEAR(r.declination, std::atan2(y, x) * 180.0 / M_PI, 1e-4 * (pick<S>(100, 1e-3)));
+        EXPECT_NEAR(r.inclination, std::atan2(z, std::hypot(x, y)) * 180.0 / M_PI, 1e-4 * (pick<S>(100, 1e-3)));
+      }
+    }
+  }
+}
+
+TYPED_TEST(Magnetic, RadiansGiveTheSameAnglesInRadians) {
+  using S = TypeParam;
+  const double tol = std::is_same<S, float>::value ? 2e-5 : 1e-12;
+  const double lat = 63.43, lon = 10.4, deg = M_PI / 180.0;
+  const auto d = magnetic::field_ned(S(lat), S(lon), S(0), 2026.5);
+  const auto r = magnetic::field_ned(S(lat * deg), S(lon * deg), S(0), 2026.5, false, Unit::rad);
+  EXPECT_NEAR(r.declination, d.declination * deg, tol);
+  EXPECT_NEAR(r.inclination, d.inclination * deg, tol);
+  for (int k = 0; k < 3; ++k) EXPECT_NEAR(r.B(k), d.B(k), pick<S>(2.0, 1e-6));
+}
+
+TYPED_TEST(Magnetic, LongitudeIsPeriodicAndTheDatelineIsContinuous) {
+  using S = TypeParam;
+  const auto a = magnetic::field_ned(S(40), S(30), S(0), 2026.5);
+  const auto b = magnetic::field_ned(S(40), S(390), S(0), 2026.5);
+  const auto c = magnetic::field_ned(S(40), S(-330), S(0), 2026.5);
+  for (int k = 0; k < 3; ++k) {
+    EXPECT_NEAR(a.B(k), b.B(k), pick<S>(5.0, 1e-6));
+    EXPECT_NEAR(a.B(k), c.B(k), pick<S>(5.0, 1e-6));
+  }
+  const auto east = magnetic::field_ned(S(40), S(180), S(0), 2026.5);
+  const auto west = magnetic::field_ned(S(40), S(-180), S(0), 2026.5);
+  for (int k = 0; k < 3; ++k) EXPECT_NEAR(east.B(k), west.B(k), pick<S>(5.0, 1e-6));
+}
+
+TYPED_TEST(Magnetic, TheComponentsAreFiniteAtThePoles) {
+  using S = TypeParam;
+  for (const bool hr : {false, true}) {
+    for (const double lat : {90.0, -90.0}) {
+      const auto r = magnetic::field_ned(S(lat), S(0), S(0), 2026.5, hr);
+      EXPECT_TRUE(std::isfinite(r.B(0)) && std::isfinite(r.B(1)) && std::isfinite(r.B(2)));
+      EXPECT_TRUE(std::isfinite(r.declination));
+      EXPECT_GT(r.B.template cast<double>().norm(), 40e3);  // the field is about 55-60 uT at the geographic poles
+      EXPECT_LT(r.B.template cast<double>().norm(), 65e3);
+    }
+  }
+}
+
+TYPED_TEST(Magnetic, HighResolutionAddsTheCrustalFieldToTheCoreField) {
+  using S = TypeParam;
+  const auto std_model = magnetic::field_ned(S(63.43), S(10.4), S(0), 2026.5, false);
+  const auto hr = magnetic::field_ned(S(63.43), S(10.4), S(0), 2026.5, true);
+  EXPECT_NE(std_model.declination, hr.declination);
+  EXPECT_LT(std::abs(std_model.declination - hr.declination), S(0.6));  // the two differ by about 0.5 degrees here
+  for (int k = 0; k < 3; ++k) EXPECT_LT(std::abs(std_model.B(k) - hr.B(k)), S(2000));
+}
+
+TYPED_TEST(Magnetic, EachStandardModelServesFiveYears) {
+  using S = TypeParam;
+  // the model of an epoch serves [epoch, epoch + 5]; at an epoch the new model takes over (its field differs from the
+  // old one extrapolated by a few nT)
+  for (const double epoch : {2015.0, 2020.0, 2025.0}) {
+    const auto before = magnetic::field_ned(S(63.43), S(10.4), S(0), epoch - 1e-6);
+    const auto at = magnetic::field_ned(S(63.43), S(10.4), S(0), epoch);
+    for (int k = 0; k < 3; ++k) EXPECT_LT(std::abs(before.B(k) - at.B(k)), S(300));
+  }
+  EXPECT_NO_THROW(magnetic::declination(S(10), S(10), S(0), 2010.0));
+  EXPECT_NO_THROW(magnetic::declination(S(10), S(10), S(0), 2030.0));
+  EXPECT_THROW(magnetic::declination(S(10), S(10), S(0), std::nextafter(2010.0, 0.0)), std::invalid_argument);
+  EXPECT_THROW(magnetic::declination(S(10), S(10), S(0), std::nextafter(2030.0, 3000.0)), std::invalid_argument);
+  EXPECT_THROW(magnetic::declination(S(10), S(10), S(0), std::numeric_limits<double>::quiet_NaN()), std::invalid_argument);
+  EXPECT_NO_THROW(magnetic::declination(S(10), S(10), S(0), 2025.0, true));
+  EXPECT_NO_THROW(magnetic::declination(S(10), S(10), S(0), 2030.0, true));
+  EXPECT_THROW(magnetic::declination(S(10), S(10), S(0), std::nextafter(2025.0, 0.0), true), std::invalid_argument);
+  EXPECT_THROW(magnetic::declination(S(10), S(10), S(0), std::nextafter(2030.0, 3000.0), true), std::invalid_argument);
+  EXPECT_THROW(magnetic::declination(S(10), S(10), S(0), 2020.0, true), std::invalid_argument);  // no fall-back
+}
+
+TEST(MagneticData, ExplicitFileAndErrors) {
+  namespace fs = std::filesystem;
+  const fs::path file = more_transformations::detail::data_file("WMMHR2025.COF");
+  EXPECT_EQ(magnetic::declination(63.43, 10.4, 0.0, 2026.5, true), magnetic::declination(63.43, 10.4, 0.0, 2026.5, true, Unit::deg, file));
+  // the standard model needs no file and ignores a path
+  EXPECT_NO_THROW(magnetic::declination(63.43, 10.4, 0.0, 2026.5, false, Unit::deg, "/nonexistent/file.COF"));
+  EXPECT_THROW(magnetic::declination(63.43, 10.4, 0.0, 2026.5, true, Unit::deg, "/nonexistent/WMMHR2025.COF"), std::runtime_error);
+  // a date outside the span is refused before the file is read
+  EXPECT_THROW(magnetic::declination(63.43, 10.4, 0.0, 2010.0, true, Unit::deg, "/nonexistent/WMMHR2025.COF"), std::invalid_argument);
+  // a file that is not a coefficient file
+  const fs::path bad = fs::temp_directory_path() / "more_transformations_bad.COF";
+  {
+    std::ofstream(bad) << "2025.0 X 1/1/2025\n  1  0  1.0 2.0 3.0 4.0\n  2  0  1.0 2.0 3.0 4.0\n";
+  }
+  EXPECT_THROW(magnetic::declination(63.43, 10.4, 0.0, 2026.5, true, Unit::deg, bad), std::runtime_error);
+  fs::remove(bad);
+}
+
+TEST(MagneticData, EnvironmentVariableOverridesTheDirectory) {
+  namespace fs = std::filesystem;
+  const char* saved = std::getenv("MORE_TRANSFORMATIONS_DATA");
+  const std::string saved_value = saved ? saved : "";
+  setenv("MORE_TRANSFORMATIONS_DATA", "/some/directory", 1);
+  EXPECT_EQ(more_transformations::detail::data_file("WMMHR2025.COF"), fs::path("/some/directory/WMMHR2025.COF"));
+  unsetenv("MORE_TRANSFORMATIONS_DATA");
+  EXPECT_NE(more_transformations::detail::data_file("WMMHR2025.COF"), fs::path("/some/directory/WMMHR2025.COF"));
+  if (saved) setenv("MORE_TRANSFORMATIONS_DATA", saved_value.c_str(), 1);
+}
+
+TEST(MagneticData, ThreadsReadTheFileOnce) {
+  std::vector<double> results(8, 0.0);
+  std::vector<std::thread> threads;
+  for (std::size_t k = 0; k < results.size(); ++k) {
+    threads.emplace_back([&results, k] { results[k] = magnetic::declination(63.43, 10.4, 0.0, 2027.0, true); });
+  }
+  for (auto& t : threads) t.join();
+  for (double r : results) EXPECT_EQ(r, results[0]);
+}

@@ -21,14 +21,24 @@ target_include_directories(more_transformations INTERFACE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
+# Data files (WMM coefficient files, the EGM96 grid): read at run time from the directory the compile definition names,
+# unless the environment variable MORE_TRANSFORMATIONS_DATA or an explicit path says otherwise. A build tree uses the
+# data directory of the source; an installed package uses share/more_transformations_cpp/data of its prefix
+# (more_transformations_cppConfig.cmake sets the definition on the imported target, so a moved prefix still works).
+set(MORE_TRANSFORMATIONS_DATA_INSTALL_DIR ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/data)
+target_compile_definitions(more_transformations INTERFACE
+  "$<BUILD_INTERFACE:MORE_TRANSFORMATIONS_DATA_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/data\">")
+
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY data/ DESTINATION ${MORE_TRANSFORMATIONS_DATA_INSTALL_DIR})
 install(TARGETS more_transformations EXPORT more_transformations_cppTargets)
 install(EXPORT more_transformations_cppTargets
   NAMESPACE more_transformations::
   DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/cmake)
 configure_package_config_file(cmake/more_transformations_cppConfig.cmake.in
   ${CMAKE_CURRENT_BINARY_DIR}/more_transformations_cppConfig.cmake
-  INSTALL_DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/cmake)
+  INSTALL_DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/cmake
+  PATH_VARS MORE_TRANSFORMATIONS_DATA_INSTALL_DIR)
 write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/more_transformations_cppConfigVersion.cmake
   VERSION ${PROJECT_VERSION} COMPATIBILITY SameMajorVersion ARCH_INDEPENDENT)
 install(FILES

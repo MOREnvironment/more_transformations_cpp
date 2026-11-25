@@ -1293,6 +1293,71 @@ def cases_geodesic(mt: Any) -> list[Case]:
 _GEODESIC_KINDS = {"bearing_and_range": "bm", "destination": "aa"}
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# magnetic
+# ----------------------------------------------------------------------------------------------------------------
+MAG_SITES = [(63.4, 10.4, 20.0), (0.0, 0.0, 0.0), (90.0, 0.0, 0.0), (-90.0, 0.0, 0.0), (90.0, 120.0, 0.0),
+             (89.9999, 45.0, 10.0), (-89.9999, -45.0, 10.0), (0.0, 180.0, 0.0), (0.0, -180.0, 0.0), (45.0, 179.9999, 100.0),
+             (45.0, -179.9999, 1000.0), (63.43, 10.4, 0.0), (78.2, 15.6, 0.0), (-33.9, 18.4, 0.0), (-33.9, 151.2, 5.0),
+             (1.0, 1.0, -1000.0), (30.0, 60.0, 4e5), (85.5, 140.0, 0.0), (-65.0, 138.0, 0.0), (70.65, 23.7, -3.0),
+             (45.0, 540.0, 0.0), (45.0, -540.0, 0.0), (10.0, 400.0, 0.0)]
+STANDARD_DATES = [2010.0, 2012.5, 2014.9999, 2015.0, 2017.3, 2019.99, 2020.0, 2022.5, 2024.9999, 2025.0, 2026.5, 2029.99, 2030.0]
+BAD_DATES = [2009.9999, 2030.0000001, 2030.5, 2100.0, 1900.0, 0.0, -1.0, float("nan"), float("inf"), float("-inf")]
+HR_DATES = [2025.0, 2025.0001, 2026.5, 2027.5, 2029.9999, 2030.0]
+HR_BAD_DATES = [2024.9999, 2024.99999999, 2030.00001, 2010.0, 2020.0, 2100.0, float("nan"), float("inf")]
+
+
+def cases_magnetic(mt: Any) -> list[Case]:
+    import datetime
+
+    rng = _rng(14)
+    c: list[Case] = []
+    for fn in ("declination", "field_ned"):
+        for date in STANDARD_DATES:  # every epoch and its edges, at the sites
+            for lat, lon, h in MAG_SITES[:: 1 if date in (2010.0, 2015.0, 2020.0, 2025.0, 2026.5) else 5]:
+                c.append(Case(fn, [lat, lon, h], {"date": date}))
+        for date in HR_DATES:
+            for lat, lon, h in MAG_SITES[:: 1 if date in (2025.0, 2027.5) else 4]:
+                c.append(Case(fn, [lat, lon, h], {"date": date, "high_resolution": True}))
+        for date in (2010.0, 2016.2, 2021.7, 2026.1):  # random positions per model
+            for lat, lon, h in _geodetic(rng, 12, 89.9, 2e4):
+                c.append(Case(fn, [lat, lon, h], {"date": date}))
+        for date in (2025.0, 2026.4, 2029.2):
+            for lat, lon, h in _geodetic(rng, 12, 89.9, 2e4):
+                c.append(Case(fn, [lat, lon, h], {"date": date, "high_resolution": True}))
+        for date in (2013.0, 2026.5):  # radians
+            for lat, lon, h in MAG_SITES[:8] + _geodetic(rng, 4, 89.0, 1e3):
+                c.append(Case(fn, [np.radians(lat), np.radians(lon), h], {"date": date, "unit": "rad"}))
+        for lat, lon, h in MAG_SITES[:6]:
+            c.append(Case(fn, [np.radians(lat), np.radians(lon), h], {"date": 2026.5, "unit": "rad", "high_resolution": True}))
+        # the validity edges and the errors; the position does not matter
+        for date in BAD_DATES:
+            c.append(Case(fn, [63.43, 10.4, 0.0], {"date": date}))
+        for date in HR_BAD_DATES:
+            c.append(Case(fn, [63.43, 10.4, 0.0], {"date": date, "high_resolution": True}))
+        c.append(Case(fn, [63.43, 10.4, 0.0], {"date": 2024.9999, "high_resolution": False}))  # WMM2020 still serves it
+        # no check of the position: NaN and infinity propagate; a latitude beyond the pole is taken as it is
+        c.append(Case(fn, [float("nan"), 10.4, 0.0], {"date": 2026.5}))
+        c.append(Case(fn, [63.43, float("nan"), 0.0], {"date": 2026.5}))
+        c.append(Case(fn, [63.43, 10.4, float("nan")], {"date": 2026.5}))
+        c.append(Case(fn, [100.0, 10.4, 0.0], {"date": 2026.5}))
+        c.append(Case(fn, [63.43, float("inf"), 0.0], {"date": 2026.5}))
+    # decimal_year: a number is passed through; a date is year + (day of year - 1) / days in year (the time of day is
+    # not used). The date rows give year, month, day, hour and are double only (their arguments are integers).
+    for x in (2026.25, 2026.0, 0.0, -1.5, 1e9, 2026.4986301369863, float("nan"), float("inf"), float("-inf"), 2026.0):
+        c.append(Case("decimal_year", [x]))
+    dates = [(2026, 7, 2), (2026, 1, 1), (2026, 12, 31), (2024, 12, 31), (2024, 2, 29), (2024, 3, 1), (2000, 2, 29),
+             (2000, 12, 31), (1900, 2, 28), (1900, 3, 1), (1900, 12, 31), (2100, 3, 1), (2100, 12, 31), (1970, 1, 1),
+             (1969, 12, 31), (1600, 1, 1), (1, 1, 1), (9998, 12, 31), (2025, 1, 1), (2030, 1, 1), (2029, 12, 31),
+             (2200, 6, 15), (1999, 12, 31), (2004, 12, 31), (1996, 3, 1)]
+    for y, mth, d in dates:
+        for hour in (0, 13):
+            c.append(Case("decimal_year", [y, mth, d, hour], single=False,
+                          call=lambda yy, mm, dd, hh: mt.magnetic.decimal_year(
+                              datetime.datetime(int(yy), int(mm), int(dd), int(hh)))))
+    return c
+
+
 KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS, "flat_earth": _FLAT_KINDS, "utm": _UTM_KINDS, "geodesic": _GEODESIC_KINDS}
 
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
@@ -1309,6 +1374,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "flat_earth": (cases_flat_earth, {}),
     "utm": (cases_utm, {}),
     "geodesic": (cases_geodesic, {}),
+    "magnetic": (cases_magnetic, {}),
 }
 
 

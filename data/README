@@ -1,0 +1,41 @@
+Coefficient files of the World Magnetic Model
+=============================================
+
+The files are the unchanged coefficient files (``WMM.COF`` and ``WMMHR.COF``) published by the
+NOAA National Centers for Environmental Information (NCEI, formerly NGDC), renamed by model.
+They are read by `more_transformations/magnetic.hpp` (WMMHR2025.COF at run time; the four standard models are embedded
+as constexpr tables, `include/more_transformations/detail/wmm_tables.hpp`, written from the files by
+`tools/generate_wmm_tables.py` and compared with them bit for bit by the test).
+
+File            Model         Valid                Header date  Source
+WMM2010.COF     WMM2010       2010.0 to 2015.0     11/20/2009   https://www.ngdc.noaa.gov/geomag/WMM/data/WMM2010/WMM2010COF.zip
+WMM2015v2.COF   WMM2015v2     2015.0 to 2020.0     09/18/2018   https://www.ngdc.noaa.gov/geomag/WMM/data/WMM2015/WMM2015v2COF.zip
+WMM2020.COF     WMM2020       2020.0 to 2025.0     12/10/2019   https://www.ngdc.noaa.gov/geomag/WMM/data/WMM2020/WMM2020COF.zip
+WMM2025.COF     WMM2025       2025.0 to 2030.0     11/13/2024   https://www.ncei.noaa.gov/sites/default/files/2024-12/WMM2025COF.zip
+WMMHR2025.COF   WMMHR2025     2025.0 to 2030.0     11/13/2024   https://www.ncei.noaa.gov/sites/default/files/2024-12/WMMHR2025COF.zip
+
+File format: one header line (epoch, model name, release date); one line per degree n and order m
+with g, h (nT) and their annual changes (nT/yr); two terminator lines of nines. The WMM files hold
+degrees 1 to 12 (one decimal), the WMMHR file degrees 1 to 133 (four decimals).
+
+SHA-256 of the files (the same bytes as the Python library 1.0.0):
+  f9ec3632ebc06c7116861235ce005a4a4f2bb452e97fe914dcea5a0377a2db33  WMM2010.COF
+  8f801e9ee4fcf8903daff9ebfbe6de3c9b746d4f7aa1ae1d76be07e352845ece  WMM2015v2.COF
+  e65453b7d2ed34ae30f6f7361aaec403e103c2abf59ee46393bd4c4f880c4fa8  WMM2020.COF
+  dfa8597825af4e0b87ff4198a5b4fb661b3c49f4cd090cd0164e0259b075582f  WMM2025.COF
+  8851d40e57a1d948cb56d49b837612844890a941f93a73846a122b6c1182d504  WMMHR2025.COF
+
+Model description: Chulliat, A., W. Brown, C. Beggan, M. Nair, L. Young, N. Boneh, C. Watson,
+N. G. Perez, B. Meyer and M. Paniccia (2025), The US/UK World Magnetic Model for 2025-2030:
+Technical Report, NOAA National Centers for Environmental Information, doi:10.25923/prbc-s316.
+WMM2025 and WMMHR2025 coefficients were developed jointly by NOAA/NCEI and the British Geological
+Survey; the WMMHR crustal field is derived from the MF7 model (Maus et al., 2008).
+
+Rights: the coefficient files are material produced by the U.S. Government (NOAA NCEI), made freely
+available to the public. Works of the U.S. Government carry no copyright protection within the United
+States (17 U.S.C. 105); no status is claimed for other countries. WMM2025 and WMMHR2025 were developed
+jointly by NOAA/NCEI and the British Geological Survey and are attributed to both. As 17 U.S.C. 403
+requires of third parties that reproduce material produced by U.S. government agencies, this notice
+states that the files are material produced by the U.S. Government. Metadata of the WMMHR2025 model,
+with the statement of availability and use:
+https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc:WMMHR2025/html
