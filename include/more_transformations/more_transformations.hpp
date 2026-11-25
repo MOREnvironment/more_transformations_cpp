@@ -11,4 +11,5 @@
 #include "more_transformations/linalg.hpp"
 #include "more_transformations/pose.hpp"
 #include "more_transformations/quaternion.hpp"
+#include "more_transformations/rigid_body.hpp"
 #include "more_transformations/rotations.hpp"

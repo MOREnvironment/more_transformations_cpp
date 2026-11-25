@@ -721,6 +721,41 @@ def cases_pose(mt: Any) -> list[Case]:
     return c
 
 
+def cases_rigid_body(mt: Any) -> list[Case]:
+    rng = _rng(8)
+    c: list[Case] = []
+    for _ in range(12):
+        v, w, a, al, r = (rng.uniform(-10, 10, 3) for _ in range(5))
+        nu, tau = rng.uniform(-10, 10, 6), rng.uniform(-10, 10, 6)
+        c.append(Case("transfer_velocity", [v, w, r]))
+        c.append(Case("transfer_acceleration", [a, w, al, r]))
+        c.append(Case("transfer_twist", [nu, r]))
+        c.append(Case("transfer_wrench", [tau, r]))
+    z = np.zeros(3)
+    c.append(Case("transfer_velocity", [z, np.array([0.0, 0.0, 2.0]), np.array([3.0, 0.0, 0.0])]))
+    c.append(Case("transfer_acceleration", [z, np.array([0.0, 0.0, 2.0]), z, np.array([3.0, 0.0, 0.0])]))
+    c.append(Case("transfer_twist", [np.array([0.0, 0.0, 0.0, 0.0, 0.0, 2.0]), np.array([3.0, 0.0, 0.0])]))
+    c.append(Case("transfer_wrench", [np.array([0.0, 10.0, 0.0, 0.0, 0.0, 0.0]), np.array([3.0, 0.0, 0.0])]))
+    c.append(Case("transfer_velocity", [z, z, np.array([1.0, 2.0, 3.0])]))  # no rotation
+    c.append(Case("transfer_twist", [np.arange(6.0), z]))  # no offset
+    c.append(Case("transfer_wrench", [np.arange(6.0), z]))
+    c.append(Case("transfer_velocity", [np.array([1.0, np.nan, 0.0]), np.ones(3), np.ones(3)]))
+    c.append(Case("transfer_velocity", [np.array([1e300, 0.0, 0.0]), np.array([0.0, 0.0, 1e300]), np.array([0.0, 1e300, 0.0])]))
+    for n in (2, 4, 6):  # wrong sizes
+        c.append(Case("transfer_velocity", [np.ones(n), z, z]))
+        c.append(Case("transfer_velocity", [z, np.ones(n), z]))
+        c.append(Case("transfer_velocity", [z, z, np.ones(n)]))
+        c.append(Case("transfer_acceleration", [np.ones(n), z, z, z]))
+        c.append(Case("transfer_acceleration", [z, np.ones(n), z, z]))
+        c.append(Case("transfer_acceleration", [z, z, np.ones(n), z]))
+        c.append(Case("transfer_acceleration", [z, z, z, np.ones(n)]))
+        c.append(Case("transfer_twist", [np.ones(n + 1), z]))
+        c.append(Case("transfer_twist", [np.ones(6), np.ones(n)]))
+        c.append(Case("transfer_wrench", [np.ones(n + 1), z]))
+        c.append(Case("transfer_wrench", [np.ones(6), np.ones(n)]))
+    return c
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
@@ -729,6 +764,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "frames": (cases_frames, {}),
     "linalg": (cases_linalg, {}),
     "pose": (cases_pose, {}),
+    "rigid_body": (cases_rigid_body, {}),
 }
 
 
