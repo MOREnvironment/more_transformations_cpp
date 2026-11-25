@@ -91,14 +91,15 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 | `quaternion` | unit quaternions (w, x, y, z): algebra, rotation matrices, Euler conversion, kinematics, integration, slerp, mean, attitude error, Gibbs vectors, ROS (x, y, z, w) order | ✔ |
 | `frames` | NED/FRD ↔ ENU/FLU and any right-handed triad (`Triad`), vectors, rotations, quaternions, Euler angles, covariances | ✔ |
 | `linalg` | symmetry, positive definiteness, safe inverse, covariance of a linear map | ✔ |
-| `pose`, `rigid_body` | poses (p, R), lever-arm transfer | planned |
+| `pose` | poses (p, R): `compose`, `invert`, `transform_point`, `interpolate`, SE(3) `exp` and `log`, matrix form, `adjoint` | ✔ |
+| `rigid_body` | lever-arm transfer of velocity, acceleration, twist and wrench | ✔ |
 | `constants` | WGS-84 ellipsoid, normal gravity, UTM and unit constants, bit-equal to the Python values | ✔ |
 | `ecef` | exact WGS-84 geodesy: geodetic ↔ ECEF ↔ local NED/ENU, rotations, bearing and range, geocentric latitude, normal gravity, Earth rate, radii of curvature | ✔ |
 | `flat_earth` | the local flat-Earth map with the signatures of `ecef`: geodetic ↔ NED/ENU about a reference | ✔ |
 | `utm` | UTM (Snyder 1987): `from_llh`, `to_llh`, `distance`; the ellipsoid can be passed in (WGS-84 by default) | ✔ |
 | `geodesic` | distance, bearing and destination on a sphere (haversine) or the WGS-84 ellipsoid (Karney 2013, native, series to sixth order), `dms_to_decimal`, `decimal_to_dms`, `decimal_to_dm` | ✔ |
 | `magnetic`, `geoid` | World Magnetic Model 2025, EGM96 undulation | planned |
-| `attitude_determination` | QUEST, static roll/pitch/yaw, tilt-compensated heading | planned |
+| `attitude_determination` | QUEST, pose from markers, static roll/pitch/yaw, tilt-compensated heading, heading from a baseline | ✔ |
 
 ## 📐 Conventions
 
