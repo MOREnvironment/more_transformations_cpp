@@ -53,6 +53,8 @@ TYPED_TEST(Rotations, SkewIsTheCrossProductAndVexInvertsIt) {
   EXPECT_EQ(rotations::vex(rotations::skew(a)), a);
   EXPECT_THROW(rotations::vex(Mat3<S>::Identity()), std::invalid_argument);
   EXPECT_THROW(rotations::vex(rotations::skew(a), std::numeric_limits<S>::quiet_NaN()), std::invalid_argument);
+  EXPECT_THROW(rotations::vex(rotations::skew(a), S(-1)), std::invalid_argument);  // the 1.0 tol rule: finite and >= 0
+  EXPECT_NO_THROW(rotations::vex(rotations::skew(a), S(0)));
 }
 
 TYPED_TEST(Rotations, ElementaryRotationsAreOrthogonal) {
@@ -86,6 +88,7 @@ TYPED_TEST(Rotations, NormalizeProjectsOntoSO3AndChecksItsOptions) {
   reflection(2, 2) = S(-1);
   EXPECT_GT(rotations::normalize(reflection, 0L).determinant(), S(0));
   EXPECT_THROW(rotations::normalize(R, -1L), std::invalid_argument);
+  EXPECT_THROW(rotations::normalize(R, std::nullopt, 50, S(-1e-6)), std::invalid_argument);
   EXPECT_THROW(rotations::normalize(R, std::nullopt, 0), std::invalid_argument);
   EXPECT_THROW(rotations::normalize(R, std::nullopt, 50, std::numeric_limits<S>::infinity()), std::invalid_argument);
 }

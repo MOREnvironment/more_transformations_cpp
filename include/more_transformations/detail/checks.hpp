@@ -87,4 +87,12 @@ S finite(S x, const char* name) {
   return x;
 }
 
+/// A tolerance: finite and >= 0, else std::invalid_argument (the 1.0 rule of every `tol`).
+template <class S>
+S tolerance(S x, const char* name) {
+  finite(x, name);
+  if (x < S(0)) throw std::invalid_argument(std::string(name) + " must be >= 0");
+  return x;
+}
+
 }  // namespace more_transformations::detail

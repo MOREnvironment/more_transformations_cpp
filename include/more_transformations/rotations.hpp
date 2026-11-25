@@ -84,7 +84,7 @@ template <class D>
 Vec3<typename D::Scalar> vex(const Eigen::MatrixBase<D>& S_, typename D::Scalar tol = typename D::Scalar(1e-9)) {
   using S = typename D::Scalar;
   const Mat3<S> M = more_transformations::detail::mat<3, 3>(S_, "S");
-  more_transformations::detail::finite(tol, "tol");
+  more_transformations::detail::tolerance(tol, "tol");
   if ((M + M.transpose()).cwiseAbs().maxCoeff() > tol) throw std::invalid_argument("Input matrix is not skew-symmetric");
   return Vec3<S>(M(2, 1), M(0, 2), M(1, 0));
 }
@@ -153,7 +153,7 @@ Mat3<typename D::Scalar> normalize(const Eigen::MatrixBase<D>& R, std::optional<
   const long step_value = step.value_or(0L);
   if (step_value < 0) throw std::invalid_argument("step must be a non-negative integer");
   if (every < 1) throw std::invalid_argument("every must be a positive integer");
-  more_transformations::detail::finite(tol, "tol");
+  more_transformations::detail::tolerance(tol, "tol");
   M = (S(0.5) * M) * (S(3) * Mat3<S>::Identity() - M.transpose() * M);  // Newton-Schulz step
   const S err = (M.transpose() * M - Mat3<S>::Identity()).norm();       // drift from R^T R = I
   if (err > tol || (has_step && step_value % every == 0)) {
