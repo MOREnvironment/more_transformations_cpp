@@ -133,6 +133,24 @@ class Args {
       for (int c = 0; c < C; ++c) out(r, c) = a_[i][static_cast<std::size_t>(r * C + c)];
     return out;
   }
+  /// An argument as a dynamic matrix of `rows` rows (row-major numbers); std::invalid_argument if the count does not
+  /// divide (the shape is not in the file: a non-square matrix is a count that is not a square).
+  Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic> dyn(std::size_t i, Eigen::Index rows) const {
+    if (rows == 0 || static_cast<Eigen::Index>(n(i)) % rows != 0) throw std::invalid_argument("argument shape");
+    const Eigen::Index cols = static_cast<Eigen::Index>(n(i)) / rows;
+    Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic> out(rows, cols);
+    for (Eigen::Index r = 0; r < rows; ++r)
+      for (Eigen::Index c = 0; c < cols; ++c) out(r, c) = a_[i][static_cast<std::size_t>(r * cols + c)];
+    return out;
+  }
+  /// An argument as a dynamic square matrix; std::invalid_argument if the count is not a square (every such row of the
+  /// files is a non-square matrix, for which Python raises).
+  Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic> square(std::size_t i) const {
+    Eigen::Index k = 0;
+    while (static_cast<std::size_t>((k + 1) * (k + 1)) <= n(i)) ++k;
+    if (static_cast<std::size_t>(k * k) != n(i)) throw std::invalid_argument("argument is not square");
+    return dyn(i, k);
+  }
   bool has(const std::string& key) const { return row_.options.count(key) > 0; }
   std::string opt(const std::string& key, const std::string& fallback) const {
     const auto it = row_.options.find(key);

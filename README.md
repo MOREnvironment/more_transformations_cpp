@@ -89,7 +89,7 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 | `rotations` | `Rx`, `Ry`, `Rz`, `skew`, `vex`, `H_matrix`, SO(3) exp/log (`from_rotation_vector`, `to_rotation_vector`), `angle_axis`, `normalize` | ✔ |
 | `euler` | ZYX Euler angles: `R_bn`, `R_nb`, `from_R_bn`, `body_to_ned`, `T_euler`, `J_body_to_eta`, kinematics, rotation-matrix integration, Jacobians, relative velocity | ✔ |
 | `quaternion` | unit quaternions (w, x, y, z): algebra, rotation matrices, Euler conversion, kinematics, integration, slerp, mean, attitude error, Gibbs vectors, ROS (x, y, z, w) order | ✔ |
-| `frames` | NED/FRD ↔ ENU/FLU and any right-handed triad | planned |
+| `frames` | NED/FRD ↔ ENU/FLU and any right-handed triad (`Triad`), vectors, rotations, quaternions, Euler angles, covariances | ✔ |
 | `linalg`, `pose`, `rigid_body` | covariance transform, poses (p, R), lever-arm transfer | planned |
 | `ecef`, `flat_earth`, `geodesic`, `utm` | WGS-84 geodesy, Karney (2013) geodesic, UTM (Snyder 1987) | planned |
 | `magnetic`, `geoid` | World Magnetic Model 2025, EGM96 undulation | planned |
@@ -116,7 +116,7 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 
 Marine work uses NED and a forward-starboard-down body (FRD); ROS uses ENU and forward-left-up (FLU), as in
 REP-103. The functions here work in NED/FRD; ROS quaternions are reordered with `quaternion::to_xyzw` and
-`from_xyzw`, and the frame conversions come with the `frames` module.
+`from_xyzw`, and the frame conversions are in the `frames` module (`frames::to_frame_world`, `to_frame_quat`, ... one function per kind, `frames::world_triad("EUS")` for any other triad).
 
 ## 🔁 Agreement with Python
 

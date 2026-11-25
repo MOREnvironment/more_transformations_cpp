@@ -7,5 +7,6 @@
 
 #include "more_transformations/angles.hpp"
 #include "more_transformations/euler.hpp"
+#include "more_transformations/frames.hpp"
 #include "more_transformations/quaternion.hpp"
 #include "more_transformations/rotations.hpp"

@@ -442,11 +442,135 @@ def cases_quaternion(mt: Any) -> list[Case]:
     return c
 
 
+def _triads(letters: str, mt: Any, world: bool) -> list[str]:
+    """Every valid (right-handed, three different axis lines) triad of the letters."""
+    from itertools import permutations
+    fn = mt.frames.R_world if world else mt.frames.R_body
+    out = []
+    for p in permutations(letters, 3):
+        name = "".join(p)
+        try:
+            fn(name)
+        except ValueError:
+            continue
+        out.append(name)
+    return out
+
+
+def cases_frames(mt: Any) -> list[Case]:
+    rng = _rng(5)
+    F = mt.frames
+    c: list[Case] = []
+    names = {"NED": 0.0, "ENU": 1.0}
+    frame_name = lambda frame: names[F.frame_name(frame)]  # noqa: E731 - the result as an index
+    for f in ("NED", "ENU", "ned", "enu", " enu ", "  NeD ", "NWU", "xyz", "", "NE", "ENUU"):
+        c.append(Case("frame_name", [], {"frame": f}, call=frame_name))
+    worlds, bodies = _triads("NESWUD", mt, True), _triads("FBRLDU", mt, False)
+    assert len(worlds) == 24 and len(bodies) == 24
+    for f in worlds + ["ned", " eNu ", "NEU", "NNE", "NE", "NEDX", "XYZ", "FLU", "SWU", "DNE", "UND"]:
+        c.append(Case("R_world", [], {"frame": f}))
+    for f in bodies + ["frd", " fLu ", "FRU", "FFR", "FR", "FRDX", "XYZ", "ENU", "NED", "RDF", "UFL"]:
+        c.append(Case("R_body", [], {"body": f}))
+    vectors = [[1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [-0.5, 4.0, 1e-3], [np.nan, 1.0, 2.0], [np.inf, 1.0, 2.0]]
+    vectors += [rng.normal(size=3) * 10 for _ in range(4)]
+    for v in vectors:
+        for fn in ("ned_to_enu", "enu_to_ned", "frd_to_flu", "flu_to_frd"):
+            c.append(Case(fn, [v]))
+    Rs = [np.eye(3), mt.euler.R_bn(0.3, -0.2, 2.5), mt.rotations.Rx(np.pi), np.diag([1.0, -1.0, 1.0]),
+          rng.normal(size=(3, 3))] + [mt.euler.R_bn(*rng.uniform(-PI, PI, 3) * [1, 0.5, 1]) for _ in range(4)]
+    for R in Rs:
+        c.append(Case("R_to_enu_flu", [R]))
+        c.append(Case("R_from_enu_flu", [R]))
+    qs = [[1.0, 0.0, 0.0, 0.0], [0.5, 0.5, 0.5, 0.5], [0.0, 0.0, 0.0, 1.0], [-0.5, 0.5, 0.5, -0.5], [2.0, 0.0, 0.0, 0.0],
+          [0.0, 0.0, 0.0, 0.0], [1e-16, 0.0, 0.0, 0.0]] + [rng.normal(size=4) for _ in range(4)]
+    for q in qs:
+        c.append(Case("q_to_enu_flu", [q]))
+        c.append(Case("q_from_enu_flu", [q]))
+    for _ in range(3):
+        c.append(Case("R_to_enu_flu", [mt.rotations.from_rotation_vector(rng.normal(size=3))]))
+
+    pairs = [("NED", "FRD"), ("ENU", "FLU"), ("ENU", "FRD"), ("NED", "FLU"), ("NWU", "FRD"), ("EUS", "RDF"),
+             ("ned", "frd"), ("SWD", "BLD"), ("DNE", "DFR"), ("UEN", "LFD")]
+    pairs += [(str(rng.choice(worlds)), str(rng.choice(bodies))) for _ in range(6)]
+    eulers = [[0.1, 0.2, 0.3], [0.0, 0.0, 0.0], [-0.4, 1.0, 2.0], [0.3, -1.4, -3.0], [3.0, 0.5, 3.1]]
+    eulers += [rng.uniform(-PI, PI, 3) * [1, 0.45, 1] for _ in range(4)]
+    for fn in ("to_frame", "from_frame"):
+        for fr, bo in pairs:
+            opts = {"frame": fr, "body": bo}
+            for v in ([1.0, 2.0, 3.0], rng.normal(size=3)):
+                c.append(Case(fn, [v], {"kind": "world", **opts}))
+                c.append(Case(fn, [v], {"kind": "body", **opts}))
+            for v6 in ([1.0, 2.0, 3.0, 0.1, 0.2, 0.3], rng.normal(size=6)):
+                c.append(Case(fn, [v6], {"kind": "world", **opts}))
+                c.append(Case(fn, [v6], {"kind": "body", **opts}))
+            for R in (Rs[1], Rs[5]):
+                c.append(Case(fn, [R], {"kind": "rotation", **opts}))
+            for q in ([0.9, 0.1, -0.3, 0.2], [0.5, 0.5, 0.5, 0.5], qs[-1]):
+                c.append(Case(fn, [q], {"kind": "quat", **opts}))
+            for e in eulers[:4] + [eulers[-1]]:
+                c.append(Case(fn, [e], {"kind": "euler", **opts}))
+        # defaults, errors, the gimbal neighbourhood of the pair (double-only rows)
+        for kind, x in (("world", [1.0, 2.0, 3.0]), ("body", [1.0, 2.0, 3.0]), ("rotation", Rs[1]),
+                        ("quat", [0.9, 0.1, -0.3, 0.2]), ("euler", [0.1, 0.2, 0.3])):
+            c.append(Case(fn, [x], {"kind": kind}))
+            c.append(Case(fn, [x], {"kind": kind, "frame": "XYZ"}))
+            c.append(Case(fn, [x], {"kind": kind, "frame": "FLU"}))
+            c.append(Case(fn, [x], {"kind": kind, "body": "NED"}))
+            c.append(Case(fn, [x], {"kind": kind, "frame": "NEU"}))
+            c.append(Case(fn, [x], {"kind": kind, "body": "FFR"}))
+        c.append(Case(fn, [[1.0, 2.0]], {"kind": "world"}))
+        c.append(Case(fn, [[1.0, 2.0, 3.0, 4.0]], {"kind": "body"}))
+        c.append(Case(fn, [[0.0, 0.0, 0.0, 0.0]], {"kind": "quat", "frame": "ENU", "body": "FLU"}))
+        c.append(Case(fn, [[1.0, 2.0, 3.0, 4.0]], {"kind": "euler"}))
+        c.append(Case(fn, [[0.1, 0.2, 0.3]], {"kind": "euler", "frame": "ENU", "body": "FLU"}))
+        for sign in (1.0, -1.0):  # the level vehicle of triad DFR is at gimbal lock; pitch +-pi/2 in NED/FRD likewise
+            for delta in (0.0, 1e-8, 1e-6, 1e-3):
+                c.append(Case(fn, [[0.1, sign * (PI / 2 - delta), 0.2]], {"kind": "euler"}, single=False))
+                c.append(Case(fn, [[0.1, sign * (PI / 2 - delta), 0.2]],
+                              {"kind": "euler", "frame": "ENU", "body": "FLU"}, single=False))
+        c.append(Case(fn, [[0.0, 0.0, 0.0]], {"kind": "euler", "frame": "NED", "body": "DFR"}, single=False))
+        c.append(Case(fn, [[0.3, -0.2, 1.0]], {"kind": "euler", "frame": "NED", "body": "DFR"}, single=False))
+
+    def spd(n: int) -> np.ndarray:
+        a = rng.normal(size=(n, n))
+        return a @ a.T + n * np.eye(n)
+
+    for fn in ("covariance_to_frame", "covariance_from_frame"):
+        for fr, bo in pairs[:6]:
+            for P in (spd(3), spd(6)):
+                c.append(Case(fn, [P], {"kind": "world", "frame": fr, "body": bo}))
+                c.append(Case(fn, [P], {"kind": "body", "frame": fr, "body": bo}))
+        c.append(Case(fn, [np.diag([2.0, 1.0, 3.0])], {"kind": "world", "frame": "ENU"}))
+        c.append(Case(fn, [spd(3)], {"kind": "world"}))
+        for kind in ("rotation", "quat", "euler"):
+            c.append(Case(fn, [spd(3)], {"kind": kind}))
+        c.append(Case(fn, [spd(2)], {"kind": "world"}))
+        c.append(Case(fn, [spd(4)], {"kind": "body"}))
+        c.append(Case(fn, [np.arange(6.0).reshape(2, 3)], {"kind": "world"}))
+        c.append(Case(fn, [spd(3)], {"kind": "world", "frame": "FLU"}))
+        c.append(Case(fn, [spd(3)], {"kind": "body", "body": "NED"}))
+    for unit in ("rad", "deg"):
+        o = {} if unit == "rad" else {"unit": "deg"}
+        angles = ([0.0, 90.0, -90.0, 180.0, -180.0, 270.0, 10.0, 30.0, 1e3, -359.0] if unit == "deg"
+                  else [0.0, PI / 2, -PI / 2, PI, -PI, 3 * PI / 2, 0.3, -2.0, 50.0, np.nan])
+        for x in angles:
+            c.append(Case("yaw_to_enu", [x], o))
+            c.append(Case("yaw_from_enu", [x], o))
+        triples = ([[10.0, 20.0, 30.0], [0.0, 0.0, 0.0], [-190.0, 95.0, 400.0], [180.0, -90.0, -90.0]] if unit == "deg"
+                   else [[0.1, 0.2, 0.3], [0.0, 0.0, 0.0], [PI, PI / 2, -PI], [-4.0, 1.6, 7.0]])
+        triples += [list(rng.uniform(-PI, PI, 3) * ([1, 0.5, 1] if unit == "rad" else [57.0, 28.0, 57.0])) for _ in range(5)]
+        for t in triples:
+            c.append(Case("euler_to_enu_flu", t, o))
+            c.append(Case("euler_from_enu_flu", t, o))
+    return c
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
     "euler": (cases_euler, {}),
     "quaternion": (cases_quaternion, {}),
+    "frames": (cases_frames, {}),
 }
 
 
