@@ -96,7 +96,7 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 | `ecef` | exact WGS-84 geodesy: geodetic ↔ ECEF ↔ local NED/ENU, rotations, bearing and range, geocentric latitude, normal gravity, Earth rate, radii of curvature | ✔ |
 | `flat_earth` | the local flat-Earth map with the signatures of `ecef`: geodetic ↔ NED/ENU about a reference | ✔ |
 | `utm` | UTM (Snyder 1987): `from_llh`, `to_llh`, `distance`; the ellipsoid can be passed in (WGS-84 by default) | ✔ |
-| `geodesic` | Karney (2013) geodesic | planned |
+| `geodesic` | distance, bearing and destination on a sphere (haversine) or the WGS-84 ellipsoid (Karney 2013, native, series to sixth order), `dms_to_decimal`, `decimal_to_dms`, `decimal_to_dm` | ✔ |
 | `magnetic`, `geoid` | World Magnetic Model 2025, EGM96 undulation | planned |
 | `attitude_determination` | QUEST, static roll/pitch/yaw, tilt-compensated heading | planned |
 
@@ -109,7 +109,7 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 - Quaternions are `Eigen::Matrix<S, 4, 1>` in the order (w, x, y, z) (`mt::Quat<S>`). `Eigen::Quaternion` is not
   taken by the API (its storage is (x, y, z, w)); `quaternion::to_eigen` and `from_eigen` convert.
 - Every Python string option is an `enum class` with the Python default: `Unit::rad`/`deg`, `Frame::NED`/`ENU`,
-  `Body::FRD`/`FLU`, `Wrap::signed_`/`positive`.
+  `Body::FRD`/`FLU`, `Wrap::signed_`/`positive`, `Model::sphere`/`wgs84`.
 - Vectors and matrices are taken as any Eigen expression of the right size; a wrong fixed size does not compile, a
   wrong dynamic size throws `std::invalid_argument`.
 - Invalid input throws `std::invalid_argument` (Python `ValueError`); a failed numerical method or a value outside a

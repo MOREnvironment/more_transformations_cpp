@@ -17,6 +17,13 @@ template <class S> using Mat43 = Eigen::Matrix<S, 4, 3>;
 template <class S> using Mat76 = Eigen::Matrix<S, 7, 6>;
 template <class S> using Mat67 = Eigen::Matrix<S, 6, 7>;
 
+/// Geodetic latitude and longitude in the unit of the call.
+template <class S>
+struct LatLon {
+  S lat;
+  S lon;
+};
+
 /// Unit quaternion, scalar first: (w, x, y, z). ROS messages use (x, y, z, w): see quaternion::to_xyzw.
 template <class S> using Quat = Vec4<S>;
 

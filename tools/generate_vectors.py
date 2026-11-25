@@ -1165,7 +1165,135 @@ def cases_utm(mt: Any) -> list[Case]:
 
 _UTM_KINDS = {"from_llh": "mm", "to_llh": "aa", "distance": "m"}
 
-KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS, "flat_earth": _FLAT_KINDS, "utm": _UTM_KINDS}
+def cases_geodesic(mt: Any) -> list[Case]:
+    rng = _rng(13)
+    c: list[Case] = []
+    W = {"model": "wgs84"}
+    mm = 9.0e-9  # one millimetre of latitude, degrees
+    # the hard cases of the inverse problem, on both models: coincident, 1 mm apart, the equator, the meridians, the
+    # poles, nearly antipodal pairs and longitude wrap
+    pairs = [
+        (10.0, 20.0, 10.0, 20.0), (-10.0, 20.0, -10.0, 20.0), (90.0, 5.0, 90.0, -70.0), (-90.0, 0.0, -90.0, 45.0),
+        (10.0, 180.0, 10.0, -180.0), (10.0, 0.0, 10.0, 360.0), (0.0, 179.5, 0.0, -180.5),
+        (63.0 + mm, 10.0, 63.0, 10.0), (63.0, 10.0 + mm, 63.0, 10.0), (63.0 - mm, 10.0 + mm, 63.0, 10.0),
+        (0.0, mm, 0.0, 0.0), (90.0 - mm, 0.0, 90.0, 0.0), (-90.0 + mm, 30.0, -90.0, -20.0), (63.0, 10.0 + 1e-4, 63.0, 10.0),
+        (0.0, 10.0, 0.0, 0.0), (0.0, 100.0, 0.0, -20.0), (0.0, 179.0, 0.0, 0.0), (0.0, -179.0, 0.0, 0.0),
+        (0.0, 179.5, 0.0, 0.0), (0.0, 179.7, 0.0, 0.0), (0.0, 179.9, 0.0, 0.0), (0.0, 180.0, 0.0, 0.0),
+        (0.5, 179.5, 0.0, 0.0), (0.5, 179.7, 0.0, 0.0), (0.1, 179.9, 0.0, 0.0), (0.0, 0.0, 0.5, 179.5),
+        (-0.5, 179.5, 0.0, 0.0), (0.5, -179.5, 0.0, 0.0), (1.0, 179.0, 0.0, 0.0), (30.0, 179.9, -30.0, 0.0),
+        (-30.0, 0.0, 30.0, 180.0), (-30.0, 0.0, 29.9, 179.9), (60.0, 150.0, -60.0, -30.0), (60.0, 150.2, -60.0, -30.0),
+        (89.9, 0.0, -89.9, 180.0), (89.9, 0.0, -89.9, 179.0), (0.0, 20.0, 10.0, 20.0), (45.0, 20.0, -45.0, 20.0),
+        (80.0, 20.0, 80.0, -160.0), (89.0, 20.0, 89.0, -160.0), (10.0, 30.0, 80.0, 30.0), (-10.0, 30.0, -80.0, 30.0),
+        (90.0, 0.0, -90.0, 0.0), (-90.0, 0.0, 90.0, 123.0), (90.0, 0.0, 0.0, 0.0), (-90.0, 0.0, 0.0, 50.0),
+        (90.0, 40.0, 63.4, 10.4), (63.4, 10.4, 90.0, 40.0), (0.0, 0.0, 90.0, 0.0), (0.0, 0.0, -90.0, 17.0),
+        (63.4, 10.4, 63.5, 10.9), (63.43, 10.4, 63.431, 10.402), (51.5, -0.12, 40.7, -74.0), (-33.9, 151.2, 35.7, 139.7),
+        (-37.0 - 57.0 / 60 - 3.7203 / 3600, 144.0 + 25.0 / 60 + 29.5244 / 3600,
+         -37.0 - 39.0 / 60 - 10.1561 / 3600, 143.0 + 55.0 / 60 + 35.3839 / 3600),
+        (1e-9, 0.0, 0.0, 0.0), (0.0, 1e-9, 0.0, 0.0), (45.0, 90.0, 45.0, -90.0), (0.0, 90.0, 0.0, -90.0),
+        (-0.0, 179.5, 0.0, 0.0), (10.0, -0.0, 10.0, 0.0),
+    ]
+    for lat, lon, lat0, lon0 in pairs:
+        for model in ("sphere", "wgs84"):
+            c.append(Case("bearing_and_range", [lat, lon, lat0, lon0], {"model": model}))
+        c.append(Case("bearing_and_range", [lat, lon, lat0, lon0], {"model": "wgs84", "wrap": "positive"}))
+    for lat, lon, lat0, lon0 in pairs[:30]:
+        c.append(Case("bearing_and_range", [np.radians(lat), np.radians(lon), np.radians(lat0), np.radians(lon0)],
+                      {"model": "wgs84", "unit": "rad"}))
+        c.append(Case("bearing_and_range", [np.radians(lat), np.radians(lon), np.radians(lat0), np.radians(lon0)],
+                      {"unit": "rad", "wrap": "positive"}))
+    # random pairs: anywhere, short (metres), medium (kilometres), nearly antipodal
+    for _ in range(40):
+        la0, lo0 = rng.uniform(-90, 90), rng.uniform(-180, 180)
+        la, lo = rng.uniform(-90, 90), rng.uniform(-180, 180)
+        c.append(Case("bearing_and_range", [la, lo, la0, lo0], W))
+        c.append(Case("bearing_and_range", [la, lo, la0, lo0]))
+    for _ in range(25):
+        la0, lo0 = rng.uniform(-85, 85), rng.uniform(-180, 180)
+        for scale in (1e-5, 1e-3, 1e-1):
+            c.append(Case("bearing_and_range", [la0 + rng.uniform(-scale, scale), lo0 + rng.uniform(-scale, scale), la0, lo0], W))
+    for _ in range(30):
+        la0, lo0 = rng.uniform(-80, 80), rng.uniform(-180, 180)
+        c.append(Case("bearing_and_range", [-la0 + rng.uniform(-0.6, 0.6), lo0 + 180.0 + rng.uniform(-0.6, 0.6), la0, lo0], W))
+        c.append(Case("bearing_and_range", [-la0 + rng.uniform(-0.02, 0.02), lo0 + 180.0 + rng.uniform(-0.02, 0.02), la0, lo0], W))
+    for _ in range(10):
+        c.append(Case("bearing_and_range", [rng.uniform(-0.6, 0.6), 180.0 + rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6), 0.0], W))
+    # options: radius, errors
+    c.append(Case("bearing_and_range", [10.0, 20.0, 0.0, 0.0], {"radius": 6378137.0}))
+    c.append(Case("bearing_and_range", [10.0, 20.0, 0.0, 0.0], {"radius": 1.0, "wrap": "positive"}))
+    for r in (0.0, -1.0, float("nan"), float("inf")):
+        c.append(Case("bearing_and_range", [10.0, 20.0, 0.0, 0.0], {"radius": r}))
+        c.append(Case("bearing_and_range", [10.0, 20.0, 0.0, 0.0], {"radius": r, "model": "wgs84"}))  # radius is unused
+        c.append(Case("destination", [10.0, 20.0, 30.0, 1e5], {"radius": r}))
+        c.append(Case("destination", [10.0, 20.0, 30.0, 1e5], {"radius": r, "model": "wgs84"}))
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        c.append(Case("bearing_and_range", [bad, 20.0, 0.0, 0.0], W))
+        c.append(Case("bearing_and_range", [10.0, bad, 0.0, 0.0], W))
+        c.append(Case("bearing_and_range", [10.0, 20.0, bad, 0.0], W))
+        c.append(Case("bearing_and_range", [10.0, 20.0, 0.0, bad], W))
+        c.append(Case("bearing_and_range", [bad, 20.0, 0.0, 0.0]))
+        c.append(Case("destination", [10.0, 20.0, bad, 1e5], W))
+        c.append(Case("destination", [bad, 20.0, 30.0, 1e5], W))
+        c.append(Case("destination", [10.0, 20.0, 30.0, bad], W))
+        c.append(Case("destination", [10.0, 20.0, 30.0, bad]))
+    c.append(Case("bearing_and_range", [95.0, 20.0, 0.0, 0.0], W))  # outside the latitude range: nan
+    c.append(Case("destination", [95.0, 20.0, 30.0, 1e5], W))
+    # the direct problem: bearings, distances up to a whole meridian and several turns, poles, the equator
+    for lat0, lon0 in ((0.0, 0.0), (63.4, 10.4), (-45.0, 170.0), (89.99, 0.0), (90.0, 0.0), (-90.0, 100.0), (0.0, 179.9), (10.0, -180.0)):
+        for brg in (0.0, 90.0, 180.0, 270.0, 360.0, -90.0, 45.0, 135.0, 1e6, -1e-9, 359.999999999):
+            for dist in (0.0, 1e-3, 1.0, 1e3, 1e5, 1e7, 20003931.458623, 20037508.0, 40007863.0, 4e7 + 1e5, 1e9, -1e5):
+                c.append(Case("destination", [lat0, lon0, brg, dist], W))
+        c.append(Case("destination", [lat0, lon0, 33.0, 1e5]))
+        c.append(Case("destination", [lat0, lon0, 33.0, 1e7, ], {"radius": 6378137.0}))
+    for _ in range(80):
+        c.append(Case("destination", [rng.uniform(-90, 90), rng.uniform(-180, 180), rng.uniform(-360, 360),
+                                      rng.choice([1.0, 1e3, 1e5, 1e6, 1e7, 2e7]) * rng.uniform(0, 1)], W))
+    for _ in range(20):
+        c.append(Case("destination", [rng.uniform(-90, 90), rng.uniform(-180, 180), rng.uniform(-360, 360),
+                                      rng.uniform(0, 2e7)]))
+    for _ in range(20):
+        la0, lo0, brg, d = rng.uniform(-80, 80), rng.uniform(-180, 180), rng.uniform(-PI, PI), rng.uniform(0, 1e7)
+        c.append(Case("destination", [np.radians(la0), np.radians(lo0), brg, d], {"model": "wgs84", "unit": "rad"}))
+        c.append(Case("destination", [np.radians(la0), np.radians(lo0), brg, d], {"unit": "rad"}))
+    # round trips: the destination of a bearing and range is the point
+    for _ in range(25):
+        la0, lo0 = rng.uniform(-85, 85), rng.uniform(-180, 180)
+        la, lo = rng.uniform(-85, 85), rng.uniform(-180, 180)
+        b, d = mt.geodesic.bearing_and_range(la, lo, la0, lo0, model="wgs84", wrap="positive")
+        c.append(Case("destination", [la0, lo0, b, d], W))
+    # degrees, minutes, seconds
+    for d, m, sec in ((63, 25, 48), (-12, 30, 0), (-0.0, 30, 0), (0.0, 30, 0), (10.0, 0.0, 0.0), (-63.0, 59.0, 59.999), (0.0, 0.0, 0.0),
+                      (-0.0, 0.0, 0.0), (1e9, 59, 59), (5.0, 120.0, 7200.0), (180.0, 0.0, 0.0), (-0.0, 0.0, 30.0)):
+        c.append(Case("dms_to_decimal", [d, m, sec]))
+    c.append(Case("dms_to_decimal", [63.0, 25.0], call=lambda d, m: mt.geodesic.dms_to_decimal(d, m)))
+    c.append(Case("dms_to_decimal", [-0.0, 30.0], call=lambda d, m: mt.geodesic.dms_to_decimal(d, m)))
+    values = [-63.5, 63.5, -0.5, 0.5, 0.0, -0.0, 12.0, -12.0, 63.43, 59.99999999, -59.99999999, 1e-12, -1e-12, 179.99999999,
+              1e9 + 0.5, 0.9999999999, 12.5125, -12.5125, 3.0]
+    for v in values + list(rng.uniform(-360, 360, 8)):
+        c.append(Case("decimal_to_dms", [v]))
+        c.append(Case("decimal_to_dm", [v]))
+    for v in (float("nan"), float("inf"), float("-inf")):
+        c.append(Case("decimal_to_dms", [v]))
+        c.append(Case("decimal_to_dm", [v]))
+    # The haversine form 2 atan2(sqrt(a), sqrt(1 - a)) is ill-conditioned in binary32 as the pair nears the antipode:
+    # 1 - a has the absolute error eps and sqrt(1 - a) = (pi - c) / 2, so c is wrong by about eps / (pi - c) radians.
+    # Python's binary64 form is as well conditioned as the function, so the sensitivity test does not see it: a sphere
+    # pair within 0.05 rad of the antipode (about 320 km) is a double-only row.
+    for case in c:
+        if case.function == "bearing_and_range" and case.options.get("model", "sphere") == "sphere":
+            r = case.options.get("radius", mt.constants.EARTH_RADIUS_M)
+            try:
+                d = mt.geodesic.bearing_and_range(*case.args, **case.options)[1]
+            except ValueError:
+                continue
+            if np.isfinite(r) and r > 0 and np.pi - d / r < 0.05:
+                case.single = False
+    return c
+
+
+_GEODESIC_KINDS = {"bearing_and_range": "bm", "destination": "aa"}
+
+
+KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS, "flat_earth": _FLAT_KINDS, "utm": _UTM_KINDS, "geodesic": _GEODESIC_KINDS}
 
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
@@ -1180,6 +1308,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "ecef": (cases_ecef, {}),
     "flat_earth": (cases_flat_earth, {}),
     "utm": (cases_utm, {}),
+    "geodesic": (cases_geodesic, {}),
 }
 
 

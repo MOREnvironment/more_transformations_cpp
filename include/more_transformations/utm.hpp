@@ -40,6 +40,7 @@
 #include "more_transformations/detail/checks.hpp"
 #include "more_transformations/detail/units.hpp"
 #include "more_transformations/options.hpp"
+#include "more_transformations/types.hpp"
 
 namespace more_transformations::utm {
 
@@ -52,12 +53,7 @@ struct Utm {
   bool north;
 };
 
-/// Geodetic latitude and longitude in the unit of the call.
-template <class S>
-struct LatLon {
-  S lat;
-  S lon;
-};
+using more_transformations::LatLon;  // geodetic latitude and longitude in the unit of the call (types.hpp)
 
 /// An ellipsoid of revolution: semi-major axis a [m] and first eccentricity squared e^2.
 template <class S>
