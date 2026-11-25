@@ -565,12 +565,76 @@ def cases_frames(mt: Any) -> list[Case]:
     return c
 
 
+def cases_linalg(mt: Any) -> list[Case]:
+    rng = _rng(6)
+    L = mt.linalg
+    c: list[Case] = []
+
+    def spd(n: int) -> np.ndarray:
+        a = rng.normal(size=(n, n))
+        return a @ a.T + n * np.eye(n)
+
+    sym = lambda n: (lambda a: a + a.T)(rng.normal(size=(n, n)))  # noqa: E731
+    mats = [np.array([[1.0, 2.0], [0.0, 1.0]]), np.array([[3.0]]), rng.normal(size=(3, 3)), rng.normal(size=(4, 4)),
+            sym(3), np.eye(2), np.zeros((2, 2)), np.array([[1.0, 1e-12], [0.0, 1.0]]), np.array([[1.0, np.nan], [2.0, 1.0]]),
+            np.array([[np.inf, 1.0], [1.0, np.inf]]), np.arange(6.0).reshape(2, 3), np.array([[1.0, 2.0, 3.0]])]
+    for M in mats:
+        c.append(Case("symmetrize", [M]))
+    # tolerances of the symmetry tests: the absolute part and numpy's relative 1e-5
+    near = [np.array([[1.0, 2.0], [2.0 + 1e-11, 1.0]]), np.array([[1.0, 2.0], [2.0 + 1e-8, 1.0]]),
+            np.array([[1.0, 2.0], [2.0 + 1e-4, 1.0]]), np.array([[1.0, 100000.0], [100000.5, 1.0]]),
+            np.array([[1.0, 2.0], [2.0 + 3e-5, 1.0]])]
+    # (a 1 x n matrix is not passed to is_symmetric: numpy broadcasts it against the n x 1 transpose and the docstring's
+    # ValueError for a non-square matrix does not occur)
+    for M in mats + near + [sym(3), sym(4), np.array([[1.0, 2.0], [2.0, 1.0]])]:
+        if M.shape != (1, 3):
+            c.append(Case("is_symmetric", [M]))
+        c.append(Case("ensure_symmetric", [M], {"warn": False}))
+    for M in near + [mats[0], sym(3)]:
+        for tol in (0.0, 1e-6, 1e-3, 1.0):
+            c.append(Case("is_symmetric", [M], {"tol": tol}))
+            c.append(Case("ensure_symmetric", [M], {"tol": tol, "warn": False}))
+    for tol in (-1.0, float("nan"), float("inf"), float("-inf")):
+        c.append(Case("is_symmetric", [np.eye(2)], {"tol": tol}))
+        c.append(Case("ensure_symmetric", [np.eye(2)], {"tol": tol, "warn": False}))
+        c.append(Case("is_positive_definite", [np.eye(2)], {"tol": tol}))
+    for M in (spd(2), spd(3), spd(4), np.diag([1.0, -1.0]), np.diag([1.0, 0.0]), np.diag([1e-12, 1.0]), np.diag([1e-13, 1.0]),
+              np.array([[1.0, 2.0], [2.0, 1.0]]), np.eye(3), -np.eye(2), np.array([[2.0]]), np.array([[-2.0]]),
+              np.array([[1.0, 5.0], [0.0, 1.0]]), np.arange(6.0).reshape(2, 3), np.array([[0.0]])):
+        c.append(Case("is_positive_definite", [M]))
+        c.append(Case("assert_positive_definite", [M], call=lambda M: (L.assert_positive_definite(M), 1.0)[1]))
+        for tol in (0.0, 0.5, 2.0):
+            c.append(Case("is_positive_definite", [M], {"tol": tol}))
+    inv = [np.array([[2.0, 0.0], [0.0, 4.0]]), rng.normal(size=(2, 2)) + 3 * np.eye(2), rng.normal(size=(3, 3)) + 4 * np.eye(3),
+           rng.normal(size=(4, 4)) + 5 * np.eye(4), np.array([[5.0]]), np.eye(3), spd(3), np.array([[0.0, 1.0], [1.0, 0.0]])]
+    sing = [np.array([[1.0, 0.0], [0.0, 0.0]]), np.array([[1.0, 2.0], [2.0, 4.0]]), np.zeros((2, 2)), np.ones((3, 3)),
+            np.diag([2.0, 0.0, 3.0]), np.array([[0.0]]), np.array([[1.0, 1.0], [1.0, 1.0 + 1e-14]]),
+            np.array([[3.0, 0.0, 0.0], [0.0, 1e-13, 0.0], [0.0, 0.0, 1.0]])]
+    for M in inv + sing + [np.arange(6.0).reshape(2, 3), np.array([[1.0, 2.0, 3.0]])]:
+        c.append(Case("safe_inverse", [M]))
+    for M in sing[:5]:
+        for rc in (1e-3, 0.5, 0.9):  # (rcond <= 0 would keep the rounding noise of the null singular values)
+            c.append(Case("safe_inverse", [M], {"rcond": rc}))
+    c.append(Case("safe_inverse", [inv[1]], {"rcond": -1.0}))  # unused for an invertible matrix
+    for rc in (float("nan"), float("inf"), float("-inf")):
+        c.append(Case("safe_inverse", [np.eye(2)], {"rcond": rc}))
+    for P, T in ((spd(2), np.array([[0.0, -1.0], [1.0, 0.0]])), (spd(3), rng.normal(size=(3, 3))), (spd(3), rng.normal(size=(2, 3))),
+                 (spd(2), rng.normal(size=(3, 2))), (spd(3), rng.normal(size=(1, 3))), (spd(2), rng.normal(size=(2, 2))),
+                 (np.array([[4.0, 0.0], [0.0, 1.0]]), np.array([[0.0, -1.0], [1.0, 0.0]])), (np.array([[2.0]]), np.array([[3.0]])),
+                 (spd(6), rng.normal(size=(6, 6))), (np.array([[1.0, 2.0], [0.0, 1.0]]), np.eye(2)),
+                 (np.array([[1.0, np.nan], [0.0, 1.0]]), np.eye(2)), (spd(2), rng.normal(size=(1, 5))),
+                 (np.arange(6.0).reshape(2, 3), np.eye(3)), (spd(3), np.ones((2, 2)))):
+        c.append(Case("transform_covariance", [P, T]))
+    return c
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
     "euler": (cases_euler, {}),
     "quaternion": (cases_quaternion, {}),
     "frames": (cases_frames, {}),
+    "linalg": (cases_linalg, {}),
 }
 
 

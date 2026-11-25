@@ -90,7 +90,8 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 | `euler` | ZYX Euler angles: `R_bn`, `R_nb`, `from_R_bn`, `body_to_ned`, `T_euler`, `J_body_to_eta`, kinematics, rotation-matrix integration, Jacobians, relative velocity | ✔ |
 | `quaternion` | unit quaternions (w, x, y, z): algebra, rotation matrices, Euler conversion, kinematics, integration, slerp, mean, attitude error, Gibbs vectors, ROS (x, y, z, w) order | ✔ |
 | `frames` | NED/FRD ↔ ENU/FLU and any right-handed triad (`Triad`), vectors, rotations, quaternions, Euler angles, covariances | ✔ |
-| `linalg`, `pose`, `rigid_body` | covariance transform, poses (p, R), lever-arm transfer | planned |
+| `linalg` | symmetry, positive definiteness, safe inverse, covariance of a linear map | ✔ |
+| `pose`, `rigid_body` | poses (p, R), lever-arm transfer | planned |
 | `ecef`, `flat_earth`, `geodesic`, `utm` | WGS-84 geodesy, Karney (2013) geodesic, UTM (Snyder 1987) | planned |
 | `magnetic`, `geoid` | World Magnetic Model 2025, EGM96 undulation | planned |
 | `attitude_determination` | QUEST, static roll/pitch/yaw, tilt-compensated heading | planned |
