@@ -864,6 +864,22 @@ def cases_attitude_determination(mt: Any) -> list[Case]:
     return c
 
 
+def write_constants(out_dir: Path, version: str) -> None:
+    """``constants.csv``: one row per constant of ``more_transformations.constants`` (``function`` is the name,
+    ``result`` the value as ``repr``); the C++ test compares them bit for bit."""
+    mt, _ = _import_installed()
+    names = sorted(n for n in dir(mt.constants) if n.isupper())
+    lines = [
+        f"# Constants of more_transformations.constants, from the Python library more_transformations {version}.",
+        "# Written by tools/generate_vectors.py; do not edit.",
+        "function,options,f32,args,result,result_f32",
+        *(f"{n},,0,,{float(getattr(mt.constants, n))!r}," for n in names),
+    ]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "constants.csv").write_text("\n".join(lines) + "\n")
+    print(f"constants: {len(names)} rows")
+
+
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "angles": (cases_angles, {}),
     "rotations": (cases_rotations, {}),
@@ -883,7 +899,10 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "tests" / "data")
     ns = parser.parse_args()
     mt, version = _import_installed()
-    for name in ns.modules or list(MODULES):
+    for name in ns.modules or ["constants", *MODULES]:
+        if name == "constants":
+            write_constants(ns.out, version)
+            continue
         make, skipped = MODULES[name]
         write(name, make(mt), ns.out, version, list(getattr(mt, name).__all__), skipped)
 
