@@ -98,7 +98,8 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 | `flat_earth` | the local flat-Earth map with the signatures of `ecef`: geodetic ↔ NED/ENU about a reference | ✔ |
 | `utm` | UTM (Snyder 1987): `from_llh`, `to_llh`, `distance`; the ellipsoid can be passed in (WGS-84 by default) | ✔ |
 | `geodesic` | distance, bearing and destination on a sphere (haversine) or the WGS-84 ellipsoid (Karney 2013, native, series to sixth order), `dms_to_decimal`, `decimal_to_dms`, `decimal_to_dm` | ✔ |
-| `magnetic`, `geoid` | World Magnetic Model 2025, EGM96 undulation | planned |
+| `magnetic` | World Magnetic Model: declination and field vector (WMM2010 to WMM2025 embedded, WMMHR2025 from a data file), `decimal_year` | ✔ |
+| `geoid` | EGM96 geoid undulation, bilinear on the 15′ grid (data file) | ✔ |
 | `attitude_determination` | QUEST, pose from markers, static roll/pitch/yaw, tilt-compensated heading, heading from a baseline | ✔ |
 
 ## 📐 Conventions
@@ -123,6 +124,16 @@ mt::quaternion::to_xyzw(q_wxyz, msg.pose.orientation);
 Marine work uses NED and a forward-starboard-down body (FRD); ROS uses ENU and forward-left-up (FLU), as in
 REP-103. The functions here work in NED/FRD; ROS quaternions are reordered with `quaternion::to_xyzw` and
 `from_xyzw`, and the frame conversions are in the `frames` module (`frames::to_frame_world`, `to_frame_quat`, ... one function per kind, `frames::world_triad("EUS")` for any other triad).
+
+## 🗂 Data files
+
+`magnetic` embeds the four standard World Magnetic Models (WMM2010 to WMM2025) as `constexpr` tables, so it needs no
+file at any date from 2010.0 to 2030.0. The high-resolution model (`high_resolution = true`, WMMHR2025) and `geoid` read
+a data file once, on the first call: `WMMHR2025.COF` and `egm96_15_cm.i16` of the `data` directory, which is installed
+to `share/more_transformations_cpp/data` and found through the package prefix (`find_package` sets it on the imported
+target). The environment variable `MORE_TRANSFORMATIONS_DATA` names another directory, and the last parameter of the
+functions takes the path of the file itself. A file that cannot be read throws `std::runtime_error`. Provenance, rights
+and checksums are in [`data/README`](data/README).
 
 ## 🔁 Agreement with Python
 
