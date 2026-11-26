@@ -144,7 +144,8 @@ typename D::PlainObject safe_inverse(const Eigen::MatrixBase<D>& M,
   more_transformations::detail::finite(rcond, "rcond");
   detail::check_square(M);
   const Plain A = M;
-  if (A.rows() > 0) {
+  if (A.rows() == 0) return A;  // the inverse of the empty matrix is the empty matrix (numpy.linalg.inv); Eigen's SVD cannot take it
+  {
     const Eigen::PartialPivLU<Plain> lu(A);
     bool singular = false;
     for (Eigen::Index i = 0; i < A.rows(); ++i)

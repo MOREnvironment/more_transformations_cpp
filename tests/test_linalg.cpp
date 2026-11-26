@@ -125,6 +125,14 @@ TYPED_TEST(LinAlg, SafeInverseIsTheInverseOrThePseudoInverse) {
   EXPECT_THROW(linalg::safe_inverse(Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic>::Ones(2, 3).eval()), std::invalid_argument);
 }
 
+TYPED_TEST(LinAlg, SafeInverseOfTheEmptyMatrixIsTheEmptyMatrix) {
+  using S = TypeParam;
+  using Dyn = Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic>;
+  const Dyn inverse = linalg::safe_inverse(Dyn(0, 0));
+  EXPECT_EQ(inverse.rows(), 0);
+  EXPECT_EQ(inverse.cols(), 0);
+}
+
 TYPED_TEST(LinAlg, TransformCovarianceIsSymmetricAndRotatesTheAxes) {
   using S = TypeParam;
   Eigen::Matrix<S, 2, 2> P, T;
