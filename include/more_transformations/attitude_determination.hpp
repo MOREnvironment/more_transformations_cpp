@@ -110,7 +110,8 @@ S heading(const Vec3<S>& m, S phi, S theta, S declination) {
 /// Optimal rotation between two sets of paired vectors (Wahba's problem), W ~ R V with equal weights, by Davenport's
 /// q-method: the optimal quaternion is the eigenvector of the 4 x 4 K-matrix of the largest eigenvalue. W and V are
 /// 3 x N, the N >= 2 (non-collinear) vector pairs stacked as columns, W observed and V in the reference frame.
-/// Throws std::invalid_argument if W is not 3 x N, V does not match it or N < 2.
+/// Throws std::invalid_argument if W is not 3 x N, V does not match it or N < 2, and std::domain_error (numpy's
+/// LinAlgError) if the eigen solver fails or the K-matrix is not finite.
 template <class DW, class DV>
 Quest<typename DW::Scalar> quest(const Eigen::MatrixBase<DW>& W, const Eigen::MatrixBase<DV>& V) {
   using S = typename DW::Scalar;
@@ -134,7 +135,11 @@ Quest<typename DW::Scalar> quest(const Eigen::MatrixBase<DW>& W, const Eigen::Ma
   K.template topRightCorner<3, 1>() = Z;
   K.template bottomLeftCorner<1, 3>() = Z.transpose();
   K(3, 3) = rho;
+  // numpy.linalg.eigh raises LinAlgError when K holds a nan or an infinity; so does this
+  if (!K.allFinite()) throw std::domain_error("Eigenvalues did not converge");
   const Eigen::SelfAdjointEigenSolver<Mat4<S>> es(K);  // eigenvalues ascending
+  if (es.info() != Eigen::Success || !es.eigenvalues().allFinite() || !es.eigenvectors().allFinite())
+    throw std::domain_error("Eigenvalues did not converge");
   const Vec4<S> e = es.eigenvectors().col(3).normalized();
   // K is built vector-first; the conjugation to scalar-first makes W = R(q) V
   Quat<S> q(e(3), -e(0), -e(1), -e(2));
@@ -144,7 +149,8 @@ Quest<typename DW::Scalar> quest(const Eigen::MatrixBase<DW>& W, const Eigen::Ma
 
 /// 6-DOF pose from three marker position measurements, using quest. y = [y1; y2; y3] (9 numbers) are the camera
 /// measurements in NED, y_i = r_cg - r_camera + R mb_i [m]; mb = [m1; m2; m3] the marker positions in BODY [m];
-/// r_camera the camera position in NED [m]. Throws std::invalid_argument for a dynamic argument of the wrong size.
+/// r_camera the camera position in NED [m]. Throws std::invalid_argument for a dynamic argument of the wrong size, and
+/// std::domain_error as quest does.
 template <class D1, class D2, class D3>
 MarkerPose<typename D1::Scalar> pose_from_markers(const Eigen::MatrixBase<D1>& y_, const Eigen::MatrixBase<D2>& mb_,
                                                   const Eigen::MatrixBase<D3>& r_camera_) {

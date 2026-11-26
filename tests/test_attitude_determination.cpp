@@ -150,6 +150,23 @@ TYPED_TEST(Attitude, QuestErrors) {
                std::invalid_argument);
 }
 
+TYPED_TEST(Attitude, QuestAndPoseFromMarkersRefuseWhatTheEigenSolverCannotTake) {
+  using S = TypeParam;
+  const S nan = std::numeric_limits<S>::quiet_NaN(), inf = std::numeric_limits<S>::infinity();
+  const Eigen::Matrix<S, 3, 2> ones = Eigen::Matrix<S, 3, 2>::Ones();
+  for (const S bad : {nan, inf}) {  // numpy.linalg.eigh raises LinAlgError for both
+    EXPECT_THROW(ad::quest(Eigen::Matrix<S, 3, 2>::Constant(bad).eval(), ones), std::domain_error);
+    Eigen::Matrix<S, 3, 2> one_entry = ones;
+    one_entry(1, 0) = bad;
+    EXPECT_THROW(ad::quest(one_entry, ones), std::domain_error);
+    Eigen::Matrix<S, 9, 1> y = Eigen::Matrix<S, 9, 1>::Ones();
+    y(4) = bad;
+    Eigen::Matrix<S, 9, 1> mb;
+    mb << S(1), S(0), S(0), S(0), S(1), S(0), S(0), S(0), S(1);
+    EXPECT_THROW(ad::pose_from_markers(y, mb, Vec3<S>::Zero().eval()), std::domain_error);
+  }
+}
+
 TYPED_TEST(Attitude, BaselinePitchAndHeadingRoundTrip) {
   using S = TypeParam;
   const S tol = S(500) * eps<S>();

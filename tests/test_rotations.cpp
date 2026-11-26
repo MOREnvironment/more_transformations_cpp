@@ -1,4 +1,5 @@
 #include <cmath>
+#include <limits>
 #include <optional>
 
 #include <gtest/gtest.h>
@@ -91,6 +92,21 @@ TYPED_TEST(Rotations, NormalizeProjectsOntoSO3AndChecksItsOptions) {
   EXPECT_THROW(rotations::normalize(R, std::nullopt, 50, S(-1e-6)), std::invalid_argument);
   EXPECT_THROW(rotations::normalize(R, std::nullopt, 0), std::invalid_argument);
   EXPECT_THROW(rotations::normalize(R, std::nullopt, 50, std::numeric_limits<S>::infinity()), std::invalid_argument);
+}
+
+TYPED_TEST(Rotations, NormalizeRefusesAFailedDecompositionButPropagatesNanWithoutOne) {
+  using S = TypeParam;
+  const S nan = std::numeric_limits<S>::quiet_NaN(), inf = std::numeric_limits<S>::infinity();
+  // numpy.linalg.svd raises LinAlgError: the SVD runs for step % every == 0 or a drifted matrix
+  EXPECT_THROW(rotations::normalize(Mat3<S>::Constant(nan).eval(), 0L), std::domain_error);
+  EXPECT_THROW(rotations::normalize(Mat3<S>::Constant(inf).eval(), 0L), std::domain_error);
+  EXPECT_THROW(rotations::normalize(Mat3<S>::Constant(inf).eval()), std::domain_error);
+  Mat3<S> one_entry = Mat3<S>::Identity();
+  one_entry(0, 0) = nan;
+  EXPECT_THROW(rotations::normalize(one_entry, 0L), std::domain_error);
+  // no SVD is run, as in Python: nan goes through
+  EXPECT_TRUE(rotations::normalize(Mat3<S>::Constant(nan).eval()).array().isNaN().all());
+  EXPECT_TRUE(rotations::normalize(one_entry).array().isNaN().any());
 }
 
 TEST(RotationsDynamic, WrongSizesThrow) {

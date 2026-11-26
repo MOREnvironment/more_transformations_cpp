@@ -1,4 +1,5 @@
 #include <cmath>
+#include <limits>
 #include <optional>
 
 #include <gtest/gtest.h>
@@ -134,6 +135,13 @@ TYPED_TEST(Euler, IntegrationKeepsARotationAndTakesARateOrATwist) {
   EXPECT_EQ(R6, R3);
   EXPECT_TRUE((R6 * R6.transpose()).isApprox(Mat3<S>::Identity()));
   EXPECT_THROW(euler::integrate_R_bn(R0, Eigen::Matrix<S, Eigen::Dynamic, 1>::Ones(2), S(0.01)), std::invalid_argument);
+}
+
+TYPED_TEST(Euler, IntegrationRefusesAFailedNormalisation) {
+  using S = TypeParam;
+  const Mat3<S> R0 = euler::R_bn(S(0.1), S(0.2), S(0.3));
+  const Vec3<S> omega(S(0.1), S(0.2), S(0.3));
+  EXPECT_THROW(euler::integrate_R_bn(R0, omega, std::numeric_limits<S>::quiet_NaN(), 0L), std::domain_error);
 }
 
 }  // namespace

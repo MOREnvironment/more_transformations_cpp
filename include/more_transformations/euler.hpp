@@ -215,6 +215,7 @@ Mat3<typename DE::Scalar> R_bn_dot(const Eigen::MatrixBase<DE>& eta, const Eigen
 
 /// One step of the rotation kinematics R(t + dt) = R(t) exp(S(omega dt)), followed by rotations::normalize with
 /// `step` (Fossen 2011, eqs. 2.36-2.39, p. 26). nu is the angular rate (3 elements) or the twist [v; omega] (6).
+/// Throws std::domain_error as rotations::normalize does.
 template <class DR, class DN>
 Mat3<typename DR::Scalar> integrate_R_bn(const Eigen::MatrixBase<DR>& R, const Eigen::MatrixBase<DN>& nu,
                                          typename DR::Scalar dt, std::optional<long> step = std::nullopt) {

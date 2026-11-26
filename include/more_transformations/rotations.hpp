@@ -143,7 +143,8 @@ AngleAxis<typename D::Scalar> angle_axis(const Eigen::MatrixBase<D>& R) {
 
 /// Re-orthonormalise a rotation matrix: one Newton-Schulz step R (3 I - R^T R) / 2, then the SVD projection onto
 /// SO(3) when |R^T R - I|_F exceeds tol or when step % every == 0 (Fossen 2011, eqs. 2.6-2.7, p. 20).
-/// Throws std::invalid_argument if step < 0, every < 1 or tol is not finite.
+/// Throws std::invalid_argument if step < 0, every < 1 or tol is not finite, and std::domain_error (numpy's LinAlgError)
+/// if the SVD, run when R drifted or step % every == 0, fails or is not finite; a nan R with no SVD is returned as nan.
 template <class D>
 Mat3<typename D::Scalar> normalize(const Eigen::MatrixBase<D>& R, std::optional<long> step = std::nullopt,
                                    long every = 50, typename D::Scalar tol = typename D::Scalar(1e-6)) {
@@ -158,6 +159,10 @@ Mat3<typename D::Scalar> normalize(const Eigen::MatrixBase<D>& R, std::optional<
   const S err = (M.transpose() * M - Mat3<S>::Identity()).norm();       // drift from R^T R = I
   if (err > tol || (has_step && step_value % every == 0)) {
     Eigen::JacobiSVD<Mat3<S>> svd(M, Eigen::ComputeFullU | Eigen::ComputeFullV);
+    // numpy.linalg.svd raises LinAlgError when the decomposition fails (a nan or an infinity in M); so does this
+    if (svd.info() != Eigen::Success || !svd.singularValues().allFinite() || !svd.matrixU().allFinite() ||
+        !svd.matrixV().allFinite())
+      throw std::domain_error("SVD did not converge");
     Mat3<S> U = svd.matrixU();
     const Mat3<S> V = svd.matrixV();
     Mat3<S> P = U * V.transpose();
