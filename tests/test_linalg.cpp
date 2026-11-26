@@ -1,4 +1,5 @@
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 #include <gtest/gtest.h>
@@ -51,7 +52,13 @@ constexpr S eps() {
 
 }  // namespace
 
-TYPED_TEST(LinAlg, AgreeWithPython) { mt_test::run_vectors<TypeParam>("linalg", table<TypeParam>()); }
+TYPED_TEST(LinAlg, AgreeWithPython) {
+  // the committed row with rcond = -1 is a Python 1.0.0 value; since 1.0.1 a negative rcond is refused
+  const auto negative_rcond = [](const mt_test::Row& row) {
+    return row.function == "safe_inverse" && row.options.count("rcond") && std::strtod(row.options.at("rcond").c_str(), nullptr) < 0.0;
+  };
+  mt_test::run_vectors<TypeParam>("linalg", table<TypeParam>(), {}, negative_rcond);
+}
 
 TYPED_TEST(LinAlg, SymmetrizeIsTheMeanWithTheTranspose) {
   using S = TypeParam;
@@ -79,7 +86,7 @@ TYPED_TEST(LinAlg, ToleranceMustBeFiniteAndNotNegative) {
   EXPECT_TRUE(linalg::is_positive_definite(I, S(0)));
   EXPECT_FALSE(linalg::is_positive_definite(I, S(1)));  // eigenvalue 1 is not greater than tol 1
   EXPECT_THROW(linalg::safe_inverse(I, nan), std::invalid_argument);
-  EXPECT_NO_THROW(linalg::safe_inverse(I, S(-1)));  // rcond: finite only
+  EXPECT_THROW(linalg::safe_inverse(I, S(-1)), std::invalid_argument);  // rcond: finite and >= 0
 }
 
 TYPED_TEST(LinAlg, EnsureSymmetricReportsTheCorrection) {
@@ -123,6 +130,26 @@ TYPED_TEST(LinAlg, SafeInverseIsTheInverseOrThePseudoInverse) {
   EXPECT_TRUE(p.isApprox(Mat3<S>::Ones() / S(9), S(1e3) * eps<S>()));
   EXPECT_TRUE((singular * p * singular).isApprox(singular, S(1e3) * eps<S>()));
   EXPECT_THROW(linalg::safe_inverse(Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic>::Ones(2, 3).eval()), std::invalid_argument);
+}
+
+TYPED_TEST(LinAlg, SafeInverseRefusesANegativeOrNonFiniteRcondAndAllowsZero) {
+  using S = TypeParam;
+  const Mat3<S> id = Mat3<S>::Identity();
+  for (const S bad : {S(-1e-12), S(-1), std::numeric_limits<S>::quiet_NaN(), std::numeric_limits<S>::infinity(),
+                      -std::numeric_limits<S>::infinity()})
+    EXPECT_THROW(linalg::safe_inverse(id, bad), std::invalid_argument);
+  Mat3<S> singular = Mat3<S>::Zero();
+  singular(0, 0) = S(1);
+  EXPECT_EQ(linalg::safe_inverse(singular, S(0)), singular);  // rcond = 0 keeps every singular value above 0
+  EXPECT_TRUE(linalg::safe_inverse(Mat3<S>(Mat3<S>::Identity() * S(2)), S(0)).isApprox(id * S(0.5)));
+}
+
+TYPED_TEST(LinAlg, IsSymmetricRefusesAMatrixThatIsNotSquare) {
+  using S = TypeParam;
+  using Dyn = Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic>;
+  EXPECT_THROW(linalg::is_symmetric(Dyn::Ones(2, 3).eval()), std::invalid_argument);
+  EXPECT_THROW(linalg::is_symmetric(Dyn::Ones(3, 2).eval()), std::invalid_argument);
+  EXPECT_TRUE(linalg::is_symmetric(Dyn::Ones(3, 3).eval()));
 }
 
 TYPED_TEST(LinAlg, SafeInverseOfTheEmptyMatrixIsTheEmptyMatrix) {

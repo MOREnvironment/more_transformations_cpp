@@ -9,7 +9,7 @@
 //
 // Matrices are Eigen matrices of any scalar float or double, fixed or dynamic size; a fixed size that is not square
 // fails to compile, a dynamic one throws std::invalid_argument. Results have the plain type of the argument. Single
-// matrices only (no stacks). Tolerances: finite and >= 0, else std::invalid_argument (rcond: finite only).
+// matrices only (no stacks). Tolerances, rcond included: finite and >= 0, else std::invalid_argument.
 //
 // Differences from Python: symmetrize_in_place is the C++ form of symmetrize(M, inplace=True); ensure_symmetric
 // reports a correction through an optional flag where Python emits a UserWarning (the caller logs it); the
@@ -134,14 +134,14 @@ void assert_positive_definite(const Eigen::MatrixBase<D>& M, const std::string& 
 
 /// The inverse, or the pseudo-inverse with cut-off rcond max(s) of the singular values if M has an exactly zero pivot
 /// in its LU factorisation with partial pivoting (the criterion of LAPACK's getrf, which numpy.linalg.inv follows).
-/// rcond must be finite, else std::invalid_argument. Its default is 1e-12 in double and, as a tolerance tied to the
+/// rcond must be finite and >= 0 (0 keeps every singular value), else std::invalid_argument. Its default is 1e-12 in double and, as a tolerance tied to the
 /// rounding of binary64, scaled by eps(S) / eps(double) (5.4e-4 in float).
 template <class D>
 typename D::PlainObject safe_inverse(const Eigen::MatrixBase<D>& M,
                                      typename D::Scalar rcond = more_transformations::detail::rounding_tol<typename D::Scalar>(1e-12)) {
   using S = typename D::Scalar;
   using Plain = typename D::PlainObject;
-  more_transformations::detail::finite(rcond, "rcond");
+  more_transformations::detail::tolerance(rcond, "rcond");
   detail::check_square(M);
   const Plain A = M;
   if (A.rows() == 0) return A;  // the inverse of the empty matrix is the empty matrix (numpy.linalg.inv); Eigen's SVD cannot take it
