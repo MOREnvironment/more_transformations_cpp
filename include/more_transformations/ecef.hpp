@@ -113,7 +113,8 @@ Vec3<S> llh_to_ecef(S lat, S lon, S h, Unit unit = Unit::deg) noexcept {
 /// the step shrinks by about 1e-4 per update, so the latitude is then accurate to about 5e-8 rad, the rounding of a
 /// binary32 latitude).
 /// Throws std::domain_error if 20 updates do not reach `tol`, or the height is below -1e5 m (1 mm allowance), the
-/// supported domain -1e5 m <= h <= 1e9 m.
+/// supported domain -1e5 m <= h <= 1e9 m. The height refusal is decided in double from the exact input, so float and
+/// double refuse the same points; the returned height is in S.
 /// Earth centre (0, 0, 0): lat = 0, lon = 0, h = -a is returned. Polar axis (p = 0, z != 0): latitude sign(z) 90
 /// degrees, longitude 0, h = |z| - b.
 template <class S>
@@ -123,7 +124,11 @@ Llh<S> ecef_to_llh(S x, S y, S z, more_transformations::detail::nodeduce<S> tol 
   using namespace more_transformations::detail;
   tolerance(tol, "tol");
   const S a = K<S>(constants::WGS84_A), e2 = detail::e2<S>();
-  const S p = std::sqrt(x * x + y * y);  // (Fossen 2011, Algorithm 2.4, step 1, p. 37)
+  // p = sqrt(x^2 + y^2) (Fossen 2011, Algorithm 2.4, step 1, p. 37), formed in double and rounded to S: for double it
+  // is the very sqrt(x^2 + y^2), for float it cannot overflow where a double does not.
+  const double p_w = std::sqrt(static_cast<double>(x) * static_cast<double>(x) +
+                               static_cast<double>(y) * static_cast<double>(y));
+  const S p = static_cast<S>(p_w);
   const S lon = std::atan2(y, x);        // (Fossen 2011, eq. 2.89, p. 37)
 
   // Earth centre: lat = 0, lon = 0, h = -a is one preimage, llh_to_ecef(0, 0, -a) = (0, 0, 0)
@@ -147,7 +152,14 @@ Llh<S> ecef_to_llh(S x, S y, S z, more_transformations::detail::nodeduce<S> tol 
   }
   const S N = prime_vertical_radius(lat);
   const S h = p * std::cos(lat) + z * std::sin(lat) - (a * a) / N;
-  if (!(std::abs(lat) <= pi<S>() / S(2) && h >= K<S>(constants::HEIGHT_MIN - detail::height_slack))) {
+  // The refusal below is a decision, not a value: it is taken in double from the exact input (every float is exactly
+  // a double) and the converged latitude, so float and double refuse the same points. The height is stationary in the
+  // latitude, so the rounding of a binary32 latitude (5e-8 rad) moves it by less than 1e-7 m. Evaluated in float, the
+  // millimetre allowance of the bound would round away and the 1 m rounding of the height would decide instead.
+  const double lat_w = static_cast<double>(lat);
+  const double h_w = p_w * std::cos(lat_w) + static_cast<double>(z) * std::sin(lat_w) -
+                     (constants::WGS84_A * constants::WGS84_A) / prime_vertical_radius<double>(lat_w);
+  if (!(std::abs(lat) <= pi<S>() / S(2) && h_w >= constants::HEIGHT_MIN - detail::height_slack)) {
     throw std::domain_error("ecef_to_llh: the point has a height below the supported domain h >= -1e5 m");
   }
   return {from_rad(lat, unit), from_rad(lon, unit), h};

@@ -1,5 +1,8 @@
 #include <cmath>
+#include <fstream>
 #include <limits>
+#include <sstream>
+#include <string>
 #include <stdexcept>
 
 #include <gtest/gtest.h>
@@ -171,4 +174,47 @@ TYPED_TEST(Ecef, BearingGravityAndRadii) {
   EXPECT_NEAR(w(2), -S(constants::WGS84_OMEGA_E), S(1e-9));
   EXPECT_NEAR(ecef::geocentric_latitude(S(45)), S(44.8076), S(1e-3));
   EXPECT_EQ(ecef::geocentric_latitude(S(90), S(0)), ecef::geocentric_latitude(S(90)));
+}
+
+// The refusal of a point below the height domain is a decision, taken from the exact input in double: float and double
+// refuse the points Python refuses (tests/data/ecef_refusals.csv, tools/generate_ecef_refusals.py).
+TYPED_TEST(Ecef, RefusesTheSamePointsAsPythonNearTheLowerHeightBound) {
+  using S = TypeParam;
+  std::ifstream in(std::string(MORE_TRANSFORMATIONS_TEST_DATA) + "/ecef_refusals.csv");
+  ASSERT_TRUE(in.good());
+  std::string line;
+  int points = 0, refused = 0, wrong = 0;
+  while (std::getline(in, line)) {
+    if (line.empty() || line[0] == '#' || line[0] == 'x') continue;
+    std::istringstream row(line);
+    std::string f[4];
+    for (auto& field : f) std::getline(row, field, ',');
+    const S x = static_cast<S>(std::strtod(f[0].c_str(), nullptr));
+    const S y = static_cast<S>(std::strtod(f[1].c_str(), nullptr));
+    const S z = static_cast<S>(std::strtod(f[2].c_str(), nullptr));
+    ASSERT_EQ(static_cast<double>(x), std::strtod(f[0].c_str(), nullptr));  // the file holds binary32-exact numbers
+    const bool python_refuses = f[3] == "1";
+    bool refuses = false;
+    try {
+      ecef::ecef_to_llh(x, y, z);
+    } catch (const std::domain_error&) {
+      refuses = true;
+    }
+    ++points;
+    refused += python_refuses;
+    wrong += refuses != python_refuses;
+  }
+  EXPECT_EQ(points, 1501);
+  EXPECT_GT(refused, 600);
+  EXPECT_LT(refused, 900);
+  EXPECT_EQ(wrong, 0);
+}
+
+TYPED_TEST(Ecef, AcceptsAPointInsideTheHeightDomainThatBinary32RoundingPutsOutside) {
+  using S = TypeParam;
+  // Python: height -99999.88 m, 0.12 m inside the bound; the same numbers are exact in float and in double
+  const auto r = ecef::ecef_to_llh(S(-5637869.5), S(1716738.125), S(2156478.5));
+  EXPECT_NEAR(static_cast<double>(r.lat), 20.224634464662586, 1e-5);
+  EXPECT_NEAR(static_cast<double>(r.lon), 163.06444367740627, 1e-5);
+  EXPECT_NEAR(static_cast<double>(r.h), -99999.88043395057, 8.0);
 }
