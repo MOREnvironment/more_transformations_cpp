@@ -699,6 +699,9 @@ bool coincident(S lat, S lon, S lat0, S lon0, Unit unit) noexcept {
 /// degrees or (-pi, pi] (Wrap::signed_) or [0, 360) or [0, 2 pi) (Wrap::positive). Coincident points (equal latitudes
 /// and longitudes equal modulo 360 degrees, or both at the same pole) give bearing and range 0 in both models. On the
 /// ellipsoid the bearing of a nearly antipodal pair is determined only to the square root of the round-off.
+/// Sphere in float: the haversine form c = 2 atan2(sqrt(a), sqrt(1 - a)) loses accuracy near the antipode, because
+/// 1 - a has an absolute error of eps(float) and c is then wrong by about eps / (pi - c) (343 m at 0.1 degree from the
+/// antipode); in double the same form is accurate to a few metres there, so double is unaffected.
 /// Throws std::invalid_argument for a radius that is not positive and finite (sphere only), and, on the ellipsoid,
 /// for a non-finite latitude or longitude (the Python ValueError).
 template <class S>

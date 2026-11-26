@@ -13,6 +13,7 @@
 #include "more_transformations/flat_earth.hpp"
 #include "more_transformations/frames.hpp"
 #include "more_transformations/geodesic.hpp"
+#include "more_transformations/geoid.hpp"
 #include "more_transformations/linalg.hpp"
 #include "more_transformations/magnetic.hpp"
 #include "more_transformations/pose.hpp"

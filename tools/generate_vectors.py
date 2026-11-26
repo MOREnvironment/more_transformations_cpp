@@ -1294,7 +1294,7 @@ _GEODESIC_KINDS = {"bearing_and_range": "bm", "destination": "aa"}
 
 
 # ----------------------------------------------------------------------------------------------------------------
-# magnetic
+# magnetic and geoid
 # ----------------------------------------------------------------------------------------------------------------
 MAG_SITES = [(63.4, 10.4, 20.0), (0.0, 0.0, 0.0), (90.0, 0.0, 0.0), (-90.0, 0.0, 0.0), (90.0, 120.0, 0.0),
              (89.9999, 45.0, 10.0), (-89.9999, -45.0, 10.0), (0.0, 180.0, 0.0), (0.0, -180.0, 0.0), (45.0, 179.9999, 100.0),
@@ -1358,6 +1358,59 @@ def cases_magnetic(mt: Any) -> list[Case]:
     return c
 
 
+def cases_geoid(mt: Any) -> list[Case]:
+    rng = _rng(15)
+    c: list[Case] = []
+    # the points the Python tests use (published with the grid: OUTINTPT.DAT) and nodes of the original file
+    nga_points = [(38.628155, 269.779155), (-14.621217, 305.021114), (46.874319, 102.448729), (-23.617446, 133.874712),
+                  (38.625473, 359.9995), (-0.466744, 0.0023)]
+    nodes = [(90.0, 0.0), (-90.0, 123.0), (0.0, 0.0), (0.0, 90.0), (45.0, 10.0), (63.5, 10.5), (-30.0, 150.0),
+             (10.0, 180.0), (-60.0, 300.0), (20.0, 204.5)]
+    points = nga_points + nodes + [(63.43, 10.4), (63.43, 10.40), (0.0, 0.0), (10.0, 360.0), (10.0, -1e-20), (10.0, 359.9999),
+                                   (10.0, 0.0001), (10.0, -170.0), (10.0, 190.0), (89.9999, 30.0), (-89.9999, 30.0),
+                                   (90.0, -180.0), (90.0, 180.0), (-90.0, 360.0), (-90.0, -540.0), (0.0, 1440.0),
+                                   (0.0, -1440.0), (0.0, 1e6), (0.0, -1e6), (63.43, -349.6), (63.43, 370.4), (63.43, 730.4),
+                                   (63.43, -709.6), (0.0, 179.99999), (0.0, -179.99999), (0.0, 180.0), (0.0, -180.0),
+                                   (-0.125, 0.125), (0.125, 359.875), (89.875, 0.125), (-89.875, 359.875),
+                                   (63.5, 10.5), (63.625, 10.625), (63.4999, 10.4999), (63.50001, 10.50001)]
+    for lat, lon in points:
+        c.append(Case("undulation", [lat, lon]))
+    # every node and cell centre of random cells, and the corners and edges of the grid
+    for _ in range(60):
+        i, j = int(rng.integers(0, 721)), int(rng.integers(0, 1441))
+        c.append(Case("undulation", [-90.0 + 0.25 * i, 0.25 * j]))
+    for _ in range(60):
+        i, j = int(rng.integers(0, 720)), int(rng.integers(0, 1440))
+        c.append(Case("undulation", [-90.0 + 0.25 * (i + 0.5), 0.25 * (j + 0.5)]))
+    for lat in (-90.0, -89.875, 89.875, 90.0):
+        for lon in (0.0, 0.125, 359.875, 360.0, -0.125, 180.0):
+            c.append(Case("undulation", [lat, lon]))
+    for _ in range(300):
+        c.append(Case("undulation", [rng.uniform(-90, 90), rng.uniform(-180, 360)]))
+    for _ in range(30):  # the steep flanks (Hawaii, the Andes, the Himalaya): random points near them
+        for lat, lon in ((20.0, 204.0), (-20.0, 291.0), (28.0, 86.0)):
+            c.append(Case("undulation", [lat + rng.uniform(-2, 2), lon + rng.uniform(-2, 2)]))
+    # radians, including a longitude too large for degrees()
+    for lat, lon in [(63.43, 10.4), (-14.62, 305.0), (90.0, 0.0), (-90.0, 0.0), (0.0, 180.0), (45.0, -170.0), (0.0, 720.0)]:
+        c.append(Case("undulation", [np.radians(lat), np.radians(lon)], {"unit": "rad"}))
+    for _ in range(40):
+        c.append(Case("undulation", [np.radians(rng.uniform(-90, 90)), np.radians(rng.uniform(-180, 360))], {"unit": "rad"}))
+    big = float(np.finfo(float).max)
+    for lon in (big, -big, 1e300, -1e300, 1.5e300, 1e299, 1e30, -1e30):
+        c.append(Case("undulation", [0.0, lon], {"unit": "rad"}))
+    c.append(Case("undulation", [0.0, 1e300]))  # degrees: the reduction modulo 360
+    # errors: a latitude beyond the pole, a non-finite value
+    for lat in (90.001, -90.001, 180.0, float("nan"), float("inf"), -float("inf"), 90.0000001):
+        c.append(Case("undulation", [lat, 0.0]))
+    for lon in (float("nan"), float("inf"), -float("inf")):
+        c.append(Case("undulation", [0.0, lon]))
+    c.append(Case("undulation", [2.0, 0.0], {"unit": "rad"}))  # 2 rad is beyond the pole
+    c.append(Case("undulation", [-2.0, 0.0], {"unit": "rad"}))
+    c.append(Case("undulation", [0.0, float("inf")], {"unit": "rad"}))
+    c.append(Case("undulation", [float("nan"), 0.0], {"unit": "rad"}))
+    return c
+
+
 KINDS: dict[str, dict[str, str]] = {"ecef": _ECEF_KINDS, "flat_earth": _FLAT_KINDS, "utm": _UTM_KINDS, "geodesic": _GEODESIC_KINDS}
 
 MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
@@ -1375,6 +1428,7 @@ MODULES: dict[str, tuple[Callable[[Any], list[Case]], dict[str, str]]] = {
     "utm": (cases_utm, {}),
     "geodesic": (cases_geodesic, {}),
     "magnetic": (cases_magnetic, {}),
+    "geoid": (cases_geoid, {}),
 }
 
 

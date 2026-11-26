@@ -1,7 +1,7 @@
 find_package(GTest REQUIRED)
 find_package(Threads REQUIRED)
 
-set(MORE_TRANSFORMATIONS_TEST_MODULES angles rotations euler quaternion frames linalg pose rigid_body attitude_determination constants ecef flat_earth utm geodesic magnetic)
+set(MORE_TRANSFORMATIONS_TEST_MODULES angles rotations euler quaternion frames linalg pose rigid_body attitude_determination constants ecef flat_earth utm geodesic magnetic geoid)
 
 foreach(module IN LISTS MORE_TRANSFORMATIONS_TEST_MODULES)
   add_executable(test_${module} test_${module}.cpp)

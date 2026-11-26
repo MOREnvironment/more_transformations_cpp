@@ -39,3 +39,39 @@ requires of third parties that reproduce material produced by U.S. government ag
 states that the files are material produced by the U.S. Government. Metadata of the WMMHR2025 model,
 with the statement of availability and use:
 https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ngdc:WMMHR2025/html
+
+
+EGM96 geoid grid
+================
+
+File              Contents
+egm96_15_cm.i16  EGM96 geoid undulation on the 15 arc-minute grid, read by `more_transformations/geoid.hpp`
+                  2 077 922 bytes, SHA-256 027c5fab9afa51e15ddb8954d852a788ccd4a7c89fed8d990f5d84978e86b52d
+
+Source: the file ``WW15MGH.GRD`` (compressed: ``ww15mgh.grd.z``) of the U.S. National Imagery and Mapping
+Agency, now the National Geospatial-Intelligence Agency (NGA), the grid of geoid heights of the Earth
+Gravitational Model 1996 (EGM96), as published at
+https://earth-info.nga.mil/GandG/wgs84/gravitymod/egm96/ww15mgh.grd.z
+(binary form: .../binary/WW15MGH.DAC). The server of that address was not reachable on the day of the download; the
+original file was retrieved from the Internet Archive snapshot of 2016-12-16 of that address, and decompressed with
+gzip (the archive file has SHA-256 5b789d8c2a3163cc48f7d8f194ebe6fcbfcde8417ed687b8f113fe76d29508e9).
+Model description: Lemoine, F. G., S. C. Kenyon, J. K. Factor, R. G. Trimmer, N. K. Pavlis, D. S. Chinn, C. M. Cox,
+S. M. Klosko, S. B. Luthcke, M. H. Torrence, Y. M. Wang, R. G. Williamson, E. C. Pavlis, R. H. Rapp and T. R. Olson
+(1998), The Development of the Joint NASA GSFC and the National Imagery and Mapping Agency (NIMA) Geopotential
+Model EGM96, NASA/TP-1998-206861, NASA Goddard Space Flight Center.
+
+Content: 721 rows (latitude -90 to 90) by 1441 columns (longitude 0 to 360, the last column repeats the first),
+every 0.25 degrees; the undulation in metres above the WGS-84 ellipsoid, given to 0.001 m in the original.
+
+Storage: the undulation in centimetres (rounded, so a value is reproduced to 5 mm), as little-endian int16, the rows
+from south to north (latitude -90 to 90), the columns from 0 to 360 degrees of longitude, row-major, 721 x 1441
+values, no header. The Python library 1.0.0 stores the same values as second differences in a compressed NumPy
+archive (``egm96_15.npz``, SHA-256 e99703d87417244ece4b4da2326671a6bdc082ceed5e2f943f35c3db1fda516f);
+`tools/generate_geoid_grid.py` restores the grid from it, writes this file, reads it back and checks that it holds
+exactly the values of the archive. The extremes of the grid are -106.99 m and 85.39 m.
+
+Rights: the grid is material produced by the U.S. Government (NIMA/NGA), made freely available to the public as
+the data of a public model. Works of the U.S. Government carry no copyright protection within the United States
+(17 U.S.C. 105); no status is claimed for other countries. As 17 U.S.C. 403 requires of third parties that
+reproduce material produced by U.S. government agencies, this notice states that the file is material produced
+by the U.S. Government.
