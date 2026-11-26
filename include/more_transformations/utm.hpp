@@ -101,6 +101,8 @@ S prime_vertical(S lat, const Ellipsoid<S>& ell) noexcept {
 /// another zone (the national grids of Norway use zone 33 from 6 E to 24 E). The series is then evaluated about
 /// the central meridian of that zone; against the exact transverse Mercator projection the error is below 1 cm up
 /// to 9 degrees from it at 63 N, and it is not meant for farther.
+/// The zone, the hemisphere and the latitude domain are decided in double from the exact input, so float and double
+/// choose as Python does; the coordinates are in S. There are no Norway or Svalbard exceptions to the 6 degree zones.
 /// Throws std::domain_error if the latitude is outside [-80, 84] degrees, and std::invalid_argument if `zone` is
 /// outside 1 to 60 or, with no `zone`, the longitude is not finite.
 template <class S>
@@ -111,19 +113,27 @@ Utm<S> from_llh(S lat, S lon, Unit unit = Unit::deg, std::optional<int> zone = s
   using more_transformations::detail::to_rad;
   using detail::K;
   const S ep2 = ell.e2 / (S(1) - ell.e2);
+  // The discrete results (the latitude domain, the zone, the hemisphere) are decisions, not values: they are taken in
+  // double from the exact input (every float is exactly a double), so that float and double decide as Python does. In
+  // float, lon + 180 rounds a longitude just west of a zone boundary onto the boundary and the zone would be wrong.
+  const double rad_to_deg = 180.0 / 3.141592653589793;
+  const double lat_w = unit == Unit::rad ? static_cast<double>(lat) * rad_to_deg : static_cast<double>(lat);
+  double lon_w = unit == Unit::rad ? static_cast<double>(lon) * rad_to_deg : static_cast<double>(lon);
   if (unit == Unit::rad) {
     lat = from_rad(lat, Unit::deg);
     lon = from_rad(lon, Unit::deg);
   }
-  if (!(S(-80) <= lat && lat <= S(84))) {  // UTM domain (Snyder 1987, p. 57); nan is outside
+  if (!(-80.0 <= lat_w && lat_w <= 84.0)) {  // UTM domain (Snyder 1987, p. 57); nan is outside
     throw std::domain_error("latitude outside the UTM domain [-80, 84] deg");
   }
   lon = angles::ssa(lon, Unit::deg);  // to (-180, 180]; 180 becomes -180 below
   lon = lon == S(180) ? S(-180) : lon;
+  lon_w = angles::ssa(lon_w, Unit::deg);
+  lon_w = lon_w == 180.0 ? -180.0 : lon_w;
   int z;
   if (!zone) {
-    if (!std::isfinite(lon)) throw std::invalid_argument("the longitude must be finite to find its zone");
-    z = static_cast<int>((lon + S(180)) / S(6)) + 1;  // zones of 6 deg numbered east from 180 deg (Snyder 1987, p. 57)
+    if (!std::isfinite(lon_w)) throw std::invalid_argument("the longitude must be finite to find its zone");
+    z = static_cast<int>((lon_w + 180.0) / 6.0) + 1;  // zones of 6 deg numbered east from 180 deg (Snyder 1987, p. 57)
     z = z < 60 ? z : 60;                                // keeps zone 60 if rounding gives lon = 180
   } else {
     z = *zone;
@@ -150,7 +160,7 @@ Utm<S> from_llh(S lat, S lon, Unit unit = Unit::deg, std::optional<int> zone = s
                (M + N * tan_lat *
                         (A2 / S(2) + (S(5) - T + S(9) * C + S(4) * (C * C)) * A4 / S(24) +
                          (S(61) - S(58) * T + T * T + S(600) * C - S(330) * ep2) * A6 / S(720)));
-  const bool north = lat >= S(0);
+  const bool north = lat_w >= 0.0;  // decided in double, like the zone
   if (!north) northing += K<S>(constants::UTM_FALSE_NORTHING_SOUTH);  // (Snyder 1987, p. 58)
   return {northing, easting, z, north};
 }

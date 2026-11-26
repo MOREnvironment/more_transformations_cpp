@@ -1,5 +1,9 @@
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <limits>
+#include <sstream>
+#include <string>
 #include <optional>
 #include <stdexcept>
 
@@ -152,4 +156,45 @@ TYPED_TEST(Utm, ErrorsAndDistance) {
   EXPECT_NEAR(utm::distance(S(100), S(500000), 32, true, S(0), S(500300), 32, true), S(316.2277660168), S(1e-3));
   EXPECT_THROW(utm::distance(S(1), S(2), 32, true, S(1), S(2), 33, true), std::invalid_argument);
   EXPECT_THROW(utm::distance(S(1), S(2), 32, true, S(1), S(2), 32, false), std::invalid_argument);
+}
+
+// The zone is a decision, taken from the exact input in double: the binary32 neighbours of every interior zone boundary
+// and of the latitude limits give the zone (or the refusal) of the Python library, exactly, with no filter for
+// sensitivity (tests/data/utm_zones.csv, tools/generate_utm_zones.py; every number is exact in binary32).
+TYPED_TEST(Utm, ZonesNextToTheBoundariesAreThoseOfPython) {
+  using S = TypeParam;
+  std::ifstream in(std::string(MORE_TRANSFORMATIONS_TEST_DATA) + "/utm_zones.csv");
+  ASSERT_TRUE(in.good());
+  std::string line;
+  int points = 0, refused = 0, wrong = 0;
+  while (std::getline(in, line)) {
+    if (line.empty() || line[0] == '#' || line[0] == 'l') continue;
+    std::istringstream row(line);
+    std::string f[4];
+    for (auto& field : f) std::getline(row, field, ',');
+    const S lat = static_cast<S>(std::strtod(f[0].c_str(), nullptr));
+    const S lon = static_cast<S>(std::strtod(f[1].c_str(), nullptr));
+    ASSERT_EQ(static_cast<double>(lon), std::strtod(f[1].c_str(), nullptr));
+    const Unit unit = f[2] == "rad" ? Unit::rad : Unit::deg;
+    const int expected = std::atoi(f[3].c_str());
+    int zone = -1;
+    try {
+      zone = utm::from_llh(lat, lon, unit).zone;
+    } catch (const std::domain_error&) {
+    }
+    ++points;
+    refused += expected == -1;
+    wrong += zone != expected;
+  }
+  EXPECT_EQ(points, 2506);
+  EXPECT_EQ(refused, 13);
+  EXPECT_EQ(wrong, 0);
+}
+
+TYPED_TEST(Utm, TheZoneOfALongitudeJustWestOfABoundaryIsTheWesternZone) {
+  using S = TypeParam;
+  const S lon = static_cast<S>(std::nextafter(-6.f, -std::numeric_limits<float>::infinity()));  // -6.0000004768371582
+  const auto u = utm::from_llh(S(0), lon);
+  EXPECT_EQ(u.zone, 29);
+  EXPECT_NEAR(static_cast<double>(u.easting), 833978.5036873226, 8.0);
 }
