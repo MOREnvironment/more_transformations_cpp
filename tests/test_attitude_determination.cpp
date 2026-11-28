@@ -69,7 +69,13 @@ constexpr S eps() {
 }  // namespace
 
 TYPED_TEST(Attitude, AgreeWithPython) {
-  mt_test::run_vectors<TypeParam>("attitude_determination", table<TypeParam>());
+  // the committed row with a baseline of 1e-300 along x and z is a Python 1.0.0 value; since 1.0.1 it is refused
+  const auto along_y = [](const mt_test::Row& row) {
+    if (row.function != "pitch_heading_from_baseline" || row.args.size() < 2 || row.args[1].size() != 3) return false;
+    const auto& b = row.args[1];
+    return std::hypot(b[0], b[2]) <= 16.0 * std::numeric_limits<double>::epsilon() * std::sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+  };
+  mt_test::run_vectors<TypeParam>("attitude_determination", table<TypeParam>(), {}, along_y);
 }
 
 TYPED_TEST(Attitude, StaticRollPitchYawRoundTrip) {
@@ -165,6 +171,48 @@ TYPED_TEST(Attitude, QuestAndPoseFromMarkersRefuseWhatTheEigenSolverCannotTake) 
     mb << S(1), S(0), S(0), S(0), S(1), S(0), S(0), S(0), S(1);
     EXPECT_THROW(ad::pose_from_markers(y, mb, Vec3<S>::Zero().eval()), std::domain_error);
   }
+}
+
+TYPED_TEST(Attitude, QuestRefusesACollinearVectorSetAndKeepsAValidOne) {
+  using S = TypeParam;
+  // exact entries, so that the rotated vectors are exactly collinear in float too: a quarter turn about z
+  Mat3<S> R;
+  R << S(0), S(-1), S(0), S(1), S(0), S(0), S(0), S(0), S(1);
+  Eigen::Matrix<S, 3, 3> V;
+  V << S(1), S(2), S(-3), S(0), S(0), S(0), S(0), S(0), S(0);  // three vectors along x
+  const Mat3<S> eye = Mat3<S>::Identity();
+  const Mat3<S> zero = Mat3<S>::Zero();
+  EXPECT_THROW(ad::quest(Mat3<S>(R * V), V), std::invalid_argument);  // W and V collinear
+  EXPECT_THROW(ad::quest(Mat3<S>(R * V), eye), std::invalid_argument);  // W collinear
+  EXPECT_THROW(ad::quest(eye, V), std::invalid_argument);                // V collinear
+  EXPECT_THROW(ad::quest(zero, eye), std::invalid_argument);             // zero vectors
+  EXPECT_THROW(ad::quest(eye, zero), std::invalid_argument);
+  Eigen::Matrix<S, 3, 2> V2;
+  V2 << S(1), S(0), S(0), S(1), S(0), S(0);  // two vectors fix the rotation
+  const Mat3<S> Rg = euler::R_bn(S(0.2), S(-0.1), S(1.0));
+  const auto r = ad::quest(Eigen::Matrix<S, 3, 2>(Rg * V2), V2);
+  EXPECT_TRUE(r.R.isApprox(Rg, S(2000) * eps<S>()));
+  // pose_from_markers inherits the refusal: three markers on a line
+  Eigen::Matrix<S, 9, 1> mb;
+  mb << S(0), S(0), S(0), S(1), S(0), S(0), S(2), S(0), S(0);
+  Eigen::Matrix<S, 9, 1> y;
+  for (int i = 0; i < 3; ++i) y.template segment<3>(3 * i) = R * Vec3<S>(mb.template segment<3>(3 * i));
+  EXPECT_THROW(ad::pose_from_markers(y, mb, Vec3<S>::Zero().eval()), std::invalid_argument);
+}
+
+TYPED_TEST(Attitude, PitchHeadingRefusesABaselineAlongYToRoundingButNotANearOne) {
+  using S = TypeParam;
+  const Vec3<S> bn(S(1), S(2), S(3));
+  // x and z components of rounding size (1e-16 and 2e-16 against 5): residue, not a direction
+  EXPECT_THROW(ad::pitch_heading_from_baseline(bn, Vec3<S>(S(1e-16), S(5), S(-2e-16)).eval()), std::invalid_argument);
+  EXPECT_THROW(ad::pitch_heading_from_baseline(Vec3<S>(S(1), S(0), S(0)).eval(), Vec3<S>::Zero().eval()), std::invalid_argument);
+  EXPECT_THROW(ad::pitch_heading_from_baseline(bn, Vec3<S>(S(0), S(-2), S(0)).eval()), std::invalid_argument);
+  // 1e-8 of the length off the y axis: the angles are accurate to about 1e-8, not noise
+  const S theta = S(-0.3), psi = S(2.9);
+  const Vec3<S> bb(S(1e-8), S(5), S(2e-8));
+  const Vec3<S> b_ned = euler::R_bn(S(0), theta, psi) * bb;
+  const auto r = ad::pitch_heading_from_baseline(b_ned, bb);
+  EXPECT_TRUE(std::isfinite(r.theta) && std::isfinite(r.psi));
 }
 
 TYPED_TEST(Attitude, BaselinePitchAndHeadingRoundTrip) {

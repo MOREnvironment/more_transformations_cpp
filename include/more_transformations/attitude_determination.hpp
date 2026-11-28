@@ -44,8 +44,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 
 #include <Eigen/Core>
 #include <Eigen/Eigenvalues>
@@ -105,13 +107,33 @@ S heading(const Vec3<S>& m, S phi, S theta, S declination) {
   return angles::ssa(std::atan2(-hy, hx) + declination);
 }
 
+/// The K-matrix of Davenport's q-method, built from 3 x N matrices of vectors with equal weights 1 / N.
+template <class T>
+Mat4<T> quest_k_matrix(const Eigen::Matrix<T, 3, Eigen::Dynamic>& w, const Eigen::Matrix<T, 3, Eigen::Dynamic>& v) {
+  const Eigen::Index N = w.cols();
+  const T a = T(1) / T(N);
+  const Mat3<T> B = a * (w * v.transpose());
+  const T rho = B.trace();
+  Vec3<T> Z = Vec3<T>::Zero();
+  for (Eigen::Index i = 0; i < N; ++i) Z += w.col(i).cross(v.col(i));
+  Z *= a;
+  Mat4<T> K;
+  K.template topLeftCorner<3, 3>() = B + B.transpose() - rho * Mat3<T>::Identity();
+  K.template topRightCorner<3, 1>() = Z;
+  K.template bottomLeftCorner<1, 3>() = Z.transpose();
+  K(3, 3) = rho;
+  return K;
+}
+
 }  // namespace detail
 
 /// Optimal rotation between two sets of paired vectors (Wahba's problem), W ~ R V with equal weights, by Davenport's
 /// q-method: the optimal quaternion is the eigenvector of the 4 x 4 K-matrix of the largest eigenvalue. W and V are
 /// 3 x N, the N >= 2 (non-collinear) vector pairs stacked as columns, W observed and V in the reference frame.
-/// Throws std::invalid_argument if W is not 3 x N, V does not match it or N < 2, and std::domain_error (numpy's
-/// LinAlgError) if the eigen solver fails or the K-matrix is not finite.
+/// Throws std::invalid_argument if W is not 3 x N, V does not match it, N < 2, or the vectors of W or of V are
+/// collinear or zero (the gap between the two largest eigenvalues of K is at most 16 eps lambda_max, eps of binary64,
+/// Shuster and Oh 1981), and std::domain_error (numpy's LinAlgError) if the eigen solver fails or the K-matrix is
+/// not finite.
 template <class DW, class DV>
 Quest<typename DW::Scalar> quest(const Eigen::MatrixBase<DW>& W, const Eigen::MatrixBase<DV>& V) {
   using S = typename DW::Scalar;
@@ -124,22 +146,30 @@ Quest<typename DW::Scalar> quest(const Eigen::MatrixBase<DW>& W, const Eigen::Ma
   const Eigen::Index N = W.cols();
   if (N < 2) throw std::invalid_argument("At least two vector pairs are required");
   const Eigen::Matrix<S, 3, Eigen::Dynamic> w = W, v = V;
-  const S a = S(1) / S(N);
-  const Mat3<S> B = a * (w * v.transpose());
-  const S rho = B.trace();
-  Vec3<S> Z = Vec3<S>::Zero();
-  for (Eigen::Index i = 0; i < N; ++i) Z += w.col(i).cross(v.col(i));
-  Z *= a;
-  Mat4<S> K;
-  K.template topLeftCorner<3, 3>() = B + B.transpose() - rho * Mat3<S>::Identity();
-  K.template topRightCorner<3, 1>() = Z;
-  K.template bottomLeftCorner<1, 3>() = Z.transpose();
-  K(3, 3) = rho;
+  const Mat4<S> K = detail::quest_k_matrix<S>(w, v);
   // numpy.linalg.eigh raises LinAlgError when K holds a nan or an infinity; so does this
   if (!K.allFinite()) throw std::domain_error("Eigenvalues did not converge");
   const Eigen::SelfAdjointEigenSolver<Mat4<S>> es(K);  // eigenvalues ascending
   if (es.info() != Eigen::Success || !es.eigenvalues().allFinite() || !es.eigenvectors().allFinite())
     throw std::domain_error("Eigenvalues did not converge");
+  // Collinear sets (Shuster and Oh 1981). With the weights summing to 1, the singular values s1 >= s2 >= s3 of B and
+  // s3' = sign(det B) s3, the eigenvalues of K are s1+s2+s3', s1-s2-s3', -s1+s2-s3', -s1-s2+s3'; the gap between the
+  // largest two is 2 (s2 + s3'), 0 exactly when B has rank 1, i.e. when the W or the V vectors are collinear (or
+  // zero), and the rotation is then not determined. K carries a rounding error of eps |K| and the eigen solve a few
+  // more, so a gap of at most 16 eps lambda_max (eps of binary64) is indistinguishable from 0. This is a decision,
+  // not a value: it is taken in double from the exact input, whatever the scalar type.
+  double gap, lambda_max;
+  if constexpr (std::is_same<S, double>::value) {
+    gap = es.eigenvalues()(3) - es.eigenvalues()(2);
+    lambda_max = es.eigenvalues().cwiseAbs().maxCoeff();
+  } else {
+    const Eigen::Matrix<double, 3, Eigen::Dynamic> wd = w.template cast<double>(), vd = v.template cast<double>();
+    const Eigen::SelfAdjointEigenSolver<Mat4<double>> esd(detail::quest_k_matrix<double>(wd, vd), Eigen::EigenvaluesOnly);
+    gap = esd.eigenvalues()(3) - esd.eigenvalues()(2);
+    lambda_max = esd.eigenvalues().cwiseAbs().maxCoeff();
+  }
+  if (gap <= 16.0 * std::numeric_limits<double>::epsilon() * lambda_max)
+    throw std::invalid_argument("The vectors are collinear (in W or in V): the rotation is not determined");
   const Vec4<S> e = es.eigenvectors().col(3).normalized();
   // K is built vector-first; the conjugation to scalar-first makes W = R(q) V
   Quat<S> q(e(3), -e(0), -e(1), -e(2));
@@ -234,7 +264,8 @@ typename D::Scalar tilt_compensated_heading(const Eigen::MatrixBase<D>& m, typen
 /// Pitch theta and heading psi (in (-pi, pi]) from a two-antenna baseline, with the roll taken as 0. b_ned: the
 /// baseline from the first to the second antenna in NED [m]; b_body: the same baseline in BODY [m]. Of the two pitch
 /// angles that satisfy the vertical component the one with the smaller |theta| is returned. Throws
-/// std::invalid_argument if b_body lies along the body y axis (the pitch is then not determined).
+/// std::invalid_argument if b_body lies along the body y axis, or within 16 eps |b_body| of it in hypot(bx, bz), eps
+/// of binary64 (the pitch is then not determined, or only rounding noise).
 template <class D1, class D2>
 PitchHeading<typename D1::Scalar> pitch_heading_from_baseline(const Eigen::MatrixBase<D1>& b_ned,
                                                               const Eigen::MatrixBase<D2>& b_body) {
@@ -242,8 +273,16 @@ PitchHeading<typename D1::Scalar> pitch_heading_from_baseline(const Eigen::Matri
   using S = typename D1::Scalar;
   const Vec3<S> bn = d::vec<3>(b_ned, "b_ned"), bb = d::vec<3>(b_body, "b_body");
   const S bx = bb(0), by = bb(1), bz = bb(2);
+  // Conditioning of a = atan2(bz, bx): a component error of eps |b| (the rounding a baseline carries from the product
+  // that made it) moves a by up to eps |b| / r, r = hypot(bx, bz). Once r <= 16 eps |b| (16 = a few ulp of that
+  // product, eps of binary64) the error of a is of the order of a radian, so a, and with it theta and psi, are
+  // rounding noise. The test also covers r = 0 and b_body = 0. It is a decision, not a value: it is taken in double
+  // from the exact input, whatever the scalar type.
+  const double bx_w = static_cast<double>(bx), by_w = static_cast<double>(by), bz_w = static_cast<double>(bz);
+  if (std::hypot(bx_w, bz_w) <=
+      16.0 * std::numeric_limits<double>::epsilon() * std::sqrt(bx_w * bx_w + by_w * by_w + bz_w * bz_w))
+    throw std::invalid_argument("b_body lies along the body y axis (to rounding): the pitch is not determined");
   const S r = std::hypot(bx, bz);
-  if (r == S(0)) throw std::invalid_argument("b_body lies along the body y axis: the pitch is not determined");
   const S a = std::atan2(bz, bx);
   const S s = std::asin(std::min(std::max(bn(2) / r, S(-1)), S(1)));
   const S th1 = angles::ssa(a - s), th2 = angles::ssa(a - d::pi<S>() + s);
