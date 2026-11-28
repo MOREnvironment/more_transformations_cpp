@@ -28,7 +28,7 @@ mt_test::Table<S> table() {
 
 template <class S>
 class Geoid : public ::testing::Test {};
-TYPED_TEST_SUITE(Geoid, mt_test::Scalars);
+TYPED_TEST_SUITE(Geoid, mt_test::Scalars, mt_test::ScalarNames);
 
 template <class S>
 constexpr double pick(double single, double dbl) {

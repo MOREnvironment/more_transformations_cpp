@@ -64,7 +64,7 @@ mt_test::Table<S> table() {
 
 template <class S>
 class Magnetic : public ::testing::Test {};
-TYPED_TEST_SUITE(Magnetic, mt_test::Scalars);
+TYPED_TEST_SUITE(Magnetic, mt_test::Scalars, mt_test::ScalarNames);
 
 /// The allowance of a property test: `single` for float, `dbl` for double.
 template <class S>

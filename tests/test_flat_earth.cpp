@@ -39,7 +39,7 @@ mt_test::Table<S> table() {
 
 template <class S>
 class FlatEarth : public ::testing::Test {};
-TYPED_TEST_SUITE(FlatEarth, mt_test::Scalars);
+TYPED_TEST_SUITE(FlatEarth, mt_test::Scalars, mt_test::ScalarNames);
 
 }  // namespace
 

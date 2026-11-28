@@ -43,7 +43,7 @@ mt_test::Table<S> table() {
 
 template <class S>
 class Utm : public ::testing::Test {};
-TYPED_TEST_SUITE(Utm, mt_test::Scalars);
+TYPED_TEST_SUITE(Utm, mt_test::Scalars, mt_test::ScalarNames);
 
 /// Clarke 1866, the ellipsoid of Snyder's worked example (1987, Appendix A, p. 269): a = 6378206.4 m, e^2 = 0.00676866.
 template <class S>

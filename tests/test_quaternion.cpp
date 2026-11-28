@@ -75,7 +75,7 @@ std::map<std::string, double> tolerances() {
 
 template <class S>
 class Quaternion : public ::testing::Test {};
-TYPED_TEST_SUITE(Quaternion, mt_test::Scalars);
+TYPED_TEST_SUITE(Quaternion, mt_test::Scalars, mt_test::ScalarNames);
 
 TYPED_TEST(Quaternion, AgreeWithPython) {
   mt_test::run_vectors<TypeParam>("quaternion", table<TypeParam>(), tolerances<TypeParam>());

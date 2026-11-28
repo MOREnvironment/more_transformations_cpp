@@ -79,7 +79,7 @@ mt_test::Table<S> table() {
 
 template <class S>
 class Ecef : public ::testing::Test {};
-TYPED_TEST_SUITE(Ecef, mt_test::Scalars);
+TYPED_TEST_SUITE(Ecef, mt_test::Scalars, mt_test::ScalarNames);
 
 template <class S>
 constexpr S eps() {

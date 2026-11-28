@@ -53,6 +53,23 @@ jobs:
           cmake --build consumer/build
           ./consumer/build/consumer
 
+  clang:
+    name: Ubuntu 24.04, clang (strict warnings, float and double)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang cmake libeigen3-dev libgtest-dev
+      - name: Configure
+        run: >
+          cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++
+          "-DCMAKE_CXX_FLAGS=-Wall -Wextra -Wpedantic -Werror" -DMORE_TRANSFORMATIONS_WERROR=ON
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
   ros:
     name: ROS 2 Jazzy, colcon
     runs-on: ubuntu-24.04
@@ -91,5 +108,7 @@ jobs:
         run: |
           python -m venv /tmp/vectors
           /tmp/vectors/bin/pip install "more-transformations==$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' package.xml)"
-          /tmp/vectors/bin/python -I tools/generate_vectors.py
-          git diff --exit-code -- tests/data
+          /tmp/vectors/bin/python -I tools/generate_vectors.py --out /tmp/regenerated
+          /tmp/vectors/bin/python -I tools/generate_utm_zones.py
+          git diff --exit-code -- tests/data/utm_zones.csv  # exact binary32 inputs and integer zones
+          python3 tools/check_vectors.py /tmp/regenerated

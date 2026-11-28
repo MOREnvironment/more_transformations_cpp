@@ -25,6 +25,15 @@ namespace mt_test {
 
 using Scalars = ::testing::Types<float, double>;
 
+/// Names the typed cases `float` and `double` (Suite/float.Case). It is also the explicit third argument that
+/// TYPED_TEST_SUITE needs: without one, Clang with -Wpedantic reports the empty variadic macro argument.
+struct ScalarNames {
+  template <class T>
+  static std::string GetName(int) {
+    return std::is_same<T, float>::value ? "float" : "double";
+  }
+};
+
 /// Element tolerance of the agreement with Python, |c - r| <= tol (1 + |r|): see tools/generate_vectors.py.
 template <class S>
 constexpr double default_tolerance() {

@@ -63,7 +63,7 @@ mt_test::Table<S> table() {
 
 template <class S>
 class Angles : public ::testing::Test {};
-TYPED_TEST_SUITE(Angles, mt_test::Scalars);
+TYPED_TEST_SUITE(Angles, mt_test::Scalars, mt_test::ScalarNames);
 
 TYPED_TEST(Angles, AgreeWithPython) { mt_test::run_vectors<TypeParam>("angles", table<TypeParam>()); }
 

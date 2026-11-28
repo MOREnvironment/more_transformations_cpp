@@ -102,7 +102,7 @@ mt_test::Table<S> table() {
 
 template <class S>
 class Frames : public ::testing::Test {};
-TYPED_TEST_SUITE(Frames, mt_test::Scalars);
+TYPED_TEST_SUITE(Frames, mt_test::Scalars, mt_test::ScalarNames);
 
 template <class S>
 constexpr S eps() {
