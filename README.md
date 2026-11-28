@@ -172,6 +172,9 @@ Other rules of the comparison:
 - The refusals of Python 1.0.1 are followed (`safe_inverse` with a negative `rcond`, a baseline along y, collinear
   QUEST vectors, an `ecef_to_llh` coordinate beyond 1e100 m, a non-finite longitude in `utm`, non-finite input or a
   latitude beyond 90 degrees in `geodesic` and `magnetic`); the committed 1.0.0 vectors of such rows are checked to raise.
+- In float with radians, a pole latitude that the library produces (float pi/2, 1.5707964) lies above binary64 pi/2, so
+  `geodesic` and `magnetic` refuse it as input (Python refuses a float32 pi/2 too). Clamp it to the binary64 pi/2, give
+  degrees (90.0f is accepted) or use `double`.
 - `rotations::normalize`, `quest` and `safe_inverse` throw `std::domain_error` where Python raises `LinAlgError`
   (a failed or non-finite decomposition); a nan passes through where Python lets it.
 
