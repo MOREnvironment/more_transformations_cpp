@@ -278,8 +278,10 @@ Eigen::Matrix<S, N, N> transform_of(const Mat3<S>& R, Eigen::Index n) {
 /// A vector of 3 or 6 elements (fixed or dynamic) as R x or blockdiag(R, R) x; the result has the argument's type.
 template <class D, class S = typename D::Scalar>
 Eigen::Matrix<S, D::SizeAtCompileTime, 1> apply_vector(const Mat3<S>& R, const Eigen::MatrixBase<D>& x) {
-  static_assert(D::SizeAtCompileTime == 3 || D::SizeAtCompileTime == 6 || D::SizeAtCompileTime == Eigen::Dynamic,
-                "a vector of 3 or 6 elements is required");
+  static_assert((D::SizeAtCompileTime == 3 || D::SizeAtCompileTime == 6 || D::SizeAtCompileTime == Eigen::Dynamic) &&
+                    (D::RowsAtCompileTime == 1 || D::ColsAtCompileTime == 1 || D::RowsAtCompileTime == Eigen::Dynamic ||
+                     D::ColsAtCompileTime == Eigen::Dynamic),
+                "a vector of 3 or 6 elements is required");  // a fixed 2 x 3 is not a vector, whatever its size
   more_transformations::detail::check_scalar<S>();
   const Eigen::Index n = x.size();
   if (D::SizeAtCompileTime == Eigen::Dynamic && ((x.rows() != 1 && x.cols() != 1) || (n != 3 && n != 6)))
@@ -317,7 +319,7 @@ Mat3<S> convert_rotation(const Pair<S>& p, const Eigen::MatrixBase<DR>& R) {
 
 /// A world vector of 3 elements, or of 6 (stacked [linear; angular]: converted with blockdiag(R, R)), from NED to the
 /// world frame `frame`: Rw v. `body` is checked only. Throws std::invalid_argument for a triad of the wrong kind or a
-/// dynamic size other than 3 and 6.
+/// dynamic size other than 3 and 6. A fixed matrix that is not a vector (a 2 x 3) does not compile.
 template <class D>
 Eigen::Matrix<typename D::Scalar, D::SizeAtCompileTime, 1> to_frame_world(const Eigen::MatrixBase<D>& v,
                                                                           const Triad& frame = Frame::NED,
