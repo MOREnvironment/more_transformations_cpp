@@ -132,6 +132,19 @@ TYPED_TEST(LinAlg, SafeInverseIsTheInverseOrThePseudoInverse) {
   EXPECT_THROW(linalg::safe_inverse(Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic>::Ones(2, 3).eval()), std::invalid_argument);
 }
 
+TYPED_TEST(LinAlg, SafeInverseThrowsDomainErrorWhenTheSvdFailsOrIsNotFinite) {
+  using S = TypeParam;
+  const S nan = std::numeric_limits<S>::quiet_NaN();
+  const S inf = std::numeric_limits<S>::infinity();
+  Eigen::Matrix<S, 2, 2> a;
+  a << S(0), nan, S(0), S(0);
+  EXPECT_THROW(linalg::safe_inverse(a), std::domain_error);
+  a << S(0), S(0), S(0), nan;
+  EXPECT_THROW(linalg::safe_inverse(a), std::domain_error);
+  a << S(0), inf, S(0), S(0);
+  EXPECT_THROW(linalg::safe_inverse(a), std::domain_error);
+}
+
 TYPED_TEST(LinAlg, SafeInverseRefusesANegativeOrNonFiniteRcondAndAllowsZero) {
   using S = TypeParam;
   const Mat3<S> id = Mat3<S>::Identity();

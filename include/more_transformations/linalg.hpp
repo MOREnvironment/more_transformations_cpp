@@ -134,7 +134,8 @@ void assert_positive_definite(const Eigen::MatrixBase<D>& M, const std::string& 
 
 /// The inverse, or the pseudo-inverse with cut-off rcond max(s) of the singular values if M has an exactly zero pivot
 /// in its LU factorisation with partial pivoting (the criterion of LAPACK's getrf, which numpy.linalg.inv follows).
-/// rcond must be finite and >= 0 (0 keeps every singular value), else std::invalid_argument. Its default is 1e-12 in double and, as a tolerance tied to the
+/// rcond must be finite and >= 0 (0 keeps every singular value), else std::invalid_argument. Throws std::domain_error
+/// (numpy's LinAlgError) if the SVD of a singular matrix fails or is not finite. Its default is 1e-12 in double and, as a tolerance tied to the
 /// rounding of binary64, scaled by eps(S) / eps(double) (5.4e-4 in float).
 template <class D>
 typename D::PlainObject safe_inverse(const Eigen::MatrixBase<D>& M,
@@ -157,6 +158,10 @@ typename D::PlainObject safe_inverse(const Eigen::MatrixBase<D>& M,
   using Dyn = Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic>;
   const Dyn B = A;
   Eigen::JacobiSVD<Dyn> svd(B, Eigen::ComputeFullU | Eigen::ComputeFullV);
+  // numpy.linalg.pinv raises LinAlgError when the SVD fails (a nan or an infinity in M); so does this
+  if (svd.info() != Eigen::Success || !svd.singularValues().allFinite() || !svd.matrixU().allFinite() ||
+      !svd.matrixV().allFinite())
+    throw std::domain_error("SVD did not converge");
   const Eigen::Matrix<S, Eigen::Dynamic, 1> s = svd.singularValues();
   S s_max = S(0);
   for (Eigen::Index i = 0; i < s.size(); ++i)
