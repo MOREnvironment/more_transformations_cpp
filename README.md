@@ -133,19 +133,57 @@ a data file once, on the first call: `WMMHR2025.COF` and `egm96_15_cm.i16` of th
 to `share/more_transformations_cpp/data` and found through the package prefix (`find_package` sets it on the imported
 target). The environment variable `MORE_TRANSFORMATIONS_DATA` names another directory, and the last parameter of the
 functions takes the path of the file itself. A file that cannot be read throws `std::runtime_error`. Provenance, rights
-and checksums are in [`data/README`](data/README).
+and checksums are in [`data/README`](data/README). The `file` parameter is the name of the file itself (for example
+`WMMHR2025.COF`), whereas the environment variable names a directory; the standard World Magnetic Models are embedded
+and ignore `file`.
+
+`angles::path_error` returns a result whose type depends on the dimension, so its arguments need a compile-time size
+of 2 or 3, unlike most functions, which also take dynamically sized Eigen objects.
 
 ## 🔁 Agreement with Python
 
 `tools/generate_vectors.py` imports the installed Python library (from a release, never a path) and writes
 `tests/data/<module>.csv`: fixed cases, the boundary cases of the Python tests and seeded random cases, for every
-public function. The tests compare each C++ function with them: in double to `1e-12 (1 + |r|)` per element, in
-float to `1e-5 (1 + |r|)` on the rows that are well conditioned at single precision (marked by the generator).
+public function. The tests compare each C++ function with them, element by element:
+
+    |c - r| <= tol (1 + |r|) + floor
+
+with `tol = 1e-12` in double and `1e-5` in float (float only on the rows that are well conditioned at single
+precision, marked by the generator). `floor` is zero except for the geodetic modules (`ecef`, `flat_earth`, `utm`,
+`geodesic`): an Earth-scale coordinate (6.4e6 m) has a spacing of 1e-9 m in double and 0.5 m in float, so a height or
+a small offset cannot be better than that. The floor is 5e-8 m in double and 8 m in float for a result in metres, the
+same length on the ellipsoid for a geodetic angle (the metres over 6378137 m, in radians or degrees), and for a bearing
+the metres over the range. Eight metres is a working allowance, not a proved bound; for small geodetic offsets (a few
+metres from a reference) and for sphere distances near the antipode, use `double`. The haversine form on the sphere
+loses accuracy near the antipode (about 343 m at 0.1 degree from it in float), so the float vectors leave out pairs
+within 0.05 rad of the antipode; double is not affected.
+
+Other rules of the comparison:
+
+- A discrete decision (a UTM zone, a hemisphere, a refusal because of a domain bound, a collinearity test) must not
+  depend on the scalar type. It is taken in double from the exact input (every float is exactly a double), so float
+  and double make the same choice as Python; the numeric result stays in the scalar type. The UTM zones next to every
+  zone boundary and the refusals of `ecef_to_llh` near its lower height bound are tested against the Python library
+  exactly (`tests/data/utm_zones.csv`, `tests/data/ecef_refusals.csv`).
+- `pose::from_matrix` checks the last row with `max(1e-12, 4 eps)` and the orthogonality and determinant with
+  `max(1e-9, 50 eps)`, `eps` the epsilon of the scalar: the Python thresholds, which would be far too loose in float if
+  scaled by the ratio of the epsilons. A matrix rounded to float is accepted here where the double-precision Python
+  library refuses it.
+- The refusals of Python 1.0.1 are followed (`safe_inverse` with a negative `rcond`, a baseline along y, collinear
+  QUEST vectors, an `ecef_to_llh` coordinate beyond 1e100 m, a non-finite longitude in `utm`, non-finite input or a
+  latitude beyond 90 degrees in `geodesic` and `magnetic`); the committed 1.0.0 vectors of such rows are checked to raise.
+- `rotations::normalize`, `quest` and `safe_inverse` throw `std::domain_error` where Python raises `LinAlgError`
+  (a failed or non-finite decomposition); a nan passes through where Python lets it.
 
 ```bash
 python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.0.0
-/tmp/vectors/bin/python -I tools/generate_vectors.py
+/tmp/vectors/bin/python -I tools/generate_vectors.py --out /tmp/regenerated
+python3 tools/check_vectors.py /tmp/regenerated
 ```
+
+`tools/check_vectors.py` compares a regeneration with the committed files: metadata, version, case list, options, `f32`
+flags and discrete fields exactly, the numbers (generated inputs too) within `1e-12 (1 + |r|)`. The last digits of a
+regeneration differ between machines, so the files are not diffed as text.
 
 ## 🧪 Tests
 
@@ -154,7 +192,10 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DMORE_TRANSFORMATIONS_WERROR=ON
 cmake --build build && ctest --test-dir build --output-on-failure
 ```
 
-GoogleTest, one test file per module, every test for `float` and `double`.
+GoogleTest, one test file per module, every test for `float` and `double` (the cases are named `Suite/float` and
+`Suite/double`). CI builds with g++ and with Clang (`-Wall -Wextra -Wpedantic -Werror`). A compile-fail check
+(`frames_vector_shape_refused`) builds with the library's own assertion that a fixed matrix that is not a vector is
+refused.
 
 ## 🧾 References
 
