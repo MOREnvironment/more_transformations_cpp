@@ -2,6 +2,8 @@
 #pragma once
 
 #include <cmath>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 
 #include "more_transformations/constants.hpp"
@@ -38,6 +40,20 @@ template <class S>
 S prime_vertical_radius(S mu) noexcept {
   const S s = std::sin(mu);
   return K<S>(constants::WGS84_A) / std::sqrt(S(1) - K<S>(constants::WGS84_E2) * (s * s));
+}
+
+/// std::invalid_argument naming the argument for a nan or infinite value, and, if `latitude`, for a magnitude beyond 90
+/// degrees (pi / 2 radians, the binary64 number math.pi / 2): as Python 1.0.1. A decision, not a value: it is taken
+/// in double from the exact input, whatever the scalar type, so float and double refuse the same numbers (a float
+/// latitude of pi / 2 radians is above the binary64 pi / 2 and is refused).
+template <class S>
+void check_argument(S v, const char* name, bool latitude, Unit unit) {
+  const double w = static_cast<double>(v);
+  if (!std::isfinite(w)) throw std::invalid_argument(std::string(name) + " must be finite");
+  const double limit = unit == Unit::deg ? 90.0 : 1.5707963267948966;
+  if (latitude && std::abs(w) > limit)
+    throw std::invalid_argument(std::string(name) + " must be within [-" + std::to_string(limit) + ", " + std::to_string(limit) + "] " +
+                                (unit == Unit::deg ? "deg" : "rad"));
 }
 
 }  // namespace more_transformations::detail

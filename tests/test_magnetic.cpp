@@ -74,7 +74,13 @@ constexpr double pick(double single, double dbl) {
 
 }  // namespace
 
-TYPED_TEST(Magnetic, AgreeWithPython) { mt_test::run_vectors<TypeParam>("magnetic", table<TypeParam>()); }
+TYPED_TEST(Magnetic, AgreeWithPython) {
+  // rows with a non-finite position or height or a latitude beyond 90 degrees: Python 1.0.0 gave a value, 1.0.1 refuses
+  const auto refused = [](const mt_test::Row& row) {
+    return (row.function == "declination" || row.function == "field_ned") && mt_test::non_finite_or_beyond_pole(row, 3, {0}, std::is_same<TypeParam, float>::value);
+  };
+  mt_test::run_vectors<TypeParam>("magnetic", table<TypeParam>(), {}, refused);
+}
 
 TEST(MagneticTables, EqualTheCoefficientFilesBitForBit) {
   namespace d = magnetic::detail;
@@ -278,4 +284,24 @@ TEST(MagneticData, ThreadsReadTheFileOnce) {
   }
   for (auto& t : threads) t.join();
   for (double r : results) EXPECT_EQ(r, results[0]);
+}
+
+// Python 1.0.1: field_ned and declination refuse a nan or infinite lat, lon or h and a latitude beyond 90 degrees (pi / 2
+// radians); the poles are accepted.
+TYPED_TEST(Magnetic, RefuseNonFiniteInputAndALatitudeBeyondNinetyDegrees) {
+  using S = TypeParam;
+  const S nan = std::numeric_limits<S>::quiet_NaN(), inf = std::numeric_limits<S>::infinity();
+  const magnetic::Date date(2026.5);
+  const struct { int index; S value; } bad[] = {{0, nan}, {0, S(90.1)}, {0, -inf}, {1, nan}, {1, inf}, {2, nan}, {2, -inf}};
+  for (const auto& b : bad) {
+    S a[3] = {S(63.4), S(10.4), S(0)};
+    a[b.index] = b.value;
+    EXPECT_THROW(magnetic::field_ned(a[0], a[1], a[2], date), std::invalid_argument);
+    EXPECT_THROW(magnetic::declination(a[0], a[1], a[2], date), std::invalid_argument);
+  }
+  EXPECT_THROW(magnetic::declination(S(-91), S(10.4), S(0), date), std::invalid_argument);
+  EXPECT_THROW(magnetic::declination(S(1.5707965), S(0), S(0), date, false, Unit::rad), std::invalid_argument);
+  EXPECT_NO_THROW(magnetic::field_ned(S(90), S(0), S(0), date));  // the poles are accepted
+  EXPECT_NO_THROW(magnetic::field_ned(S(-90), S(0), S(0), date));
+  EXPECT_NO_THROW(magnetic::field_ned(S(1.5707), S(0), S(0), date, false, Unit::rad));
 }

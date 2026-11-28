@@ -309,7 +309,8 @@ Vec3<S> field(const ModelView& model, S lat, S lon, S h, double t) {
 /// downward, both in `unit`. Near the magnetic poles the horizontal field vanishes and the declination is not defined
 /// to useful accuracy.
 /// Throws std::invalid_argument if the date is outside the span of the model (before 2010.0 or after 2030.0, outside
-/// 2025.0 to 2030.0 for WMMHR, NaN) and std::runtime_error if the data file cannot be read. Thread-safe.
+/// 2025.0 to 2030.0 for WMMHR, NaN), if lat, lon or h is nan or infinite or |lat| exceeds 90 degrees (pi / 2 radians;
+/// decided in double from the exact input), and std::runtime_error if the data file cannot be read. Thread-safe.
 template <class S>
 FieldNed<S> field_ned(S lat, S lon, S h = S(0), Date date = Date(), bool high_resolution = false,
                       Unit unit = Unit::deg, const std::filesystem::path& file = {}) {
@@ -317,6 +318,9 @@ FieldNed<S> field_ned(S lat, S lon, S h = S(0), Date date = Date(), bool high_re
   using more_transformations::detail::from_rad;
   const double t = date.year;
   const detail::ModelView model = detail::select_model(t, high_resolution, file);
+  more_transformations::detail::check_argument(lat, "lat", true, unit);  // nan, infinity, |lat| > 90 deg (pi / 2 rad)
+  more_transformations::detail::check_argument(lon, "lon", false, unit);
+  more_transformations::detail::check_argument(h, "h", false, unit);
   const S la = unit == Unit::rad ? from_rad(lat, Unit::deg) : lat;
   const S lo = unit == Unit::rad ? from_rad(lon, Unit::deg) : lon;
   const Vec3<S> B = detail::field(model, la, lo, h, t);

@@ -60,7 +60,16 @@ TYPED_TEST_SUITE(Geodesic, mt_test::Scalars);
 
 }  // namespace
 
-TYPED_TEST(Geodesic, AgreeWithPython) { mt_test::run_vectors<TypeParam>("geodesic", table<TypeParam>()); }
+TYPED_TEST(Geodesic, AgreeWithPython) {
+  // rows with a non-finite argument or a latitude beyond 90 degrees: Python 1.0.0 gave a value (or an error of another
+  // kind), release 1.0.1 refuses them in both models
+  const auto refused = [](const mt_test::Row& row) {
+    if (row.function == "bearing_and_range") return mt_test::non_finite_or_beyond_pole(row, 4, {0, 2}, std::is_same<TypeParam, float>::value);
+    if (row.function == "destination") return mt_test::non_finite_or_beyond_pole(row, 4, {0}, std::is_same<TypeParam, float>::value);
+    return false;
+  };
+  mt_test::run_vectors<TypeParam>("geodesic", table<TypeParam>(), {}, refused);
+}
 
 TYPED_TEST(Geodesic, CoincidentPointsHaveBearingAndRangeZeroInBothModels) {
   using S = TypeParam;
@@ -163,7 +172,7 @@ TYPED_TEST(Geodesic, NonPositiveRadiusAndNonFiniteAnglesThrow) {
   EXPECT_THROW(geodesic::bearing_and_range(nan, S(0), S(1), S(1), Model::wgs84), std::invalid_argument);
   EXPECT_THROW(geodesic::bearing_and_range(S(0), inf, S(1), S(1), Model::wgs84), std::invalid_argument);
   EXPECT_THROW(geodesic::destination(S(0), S(0), nan, S(1), Model::wgs84), std::invalid_argument);
-  EXPECT_NO_THROW(geodesic::bearing_and_range(nan, S(0), S(1), S(1)));  // the sphere propagates nan
+  EXPECT_THROW(geodesic::bearing_and_range(nan, S(0), S(1), S(1)), std::invalid_argument);  // the sphere refuses nan too (1.0.1)
   EXPECT_THROW(geodesic::decimal_to_dms(nan), std::invalid_argument);
   EXPECT_THROW(geodesic::decimal_to_dm(inf), std::invalid_argument);
 }
@@ -187,4 +196,33 @@ TYPED_TEST(Geodesic, DegreeFormats) {
   EXPECT_EQ(back.degrees, S(63));
   EXPECT_EQ(back.minutes, 25);
   EXPECT_NEAR(back.seconds, S(48), S(is_float<S>() ? 6e-3 : 1e-9));
+}
+
+// Python 1.0.1, both models: a latitude, longitude, bearing or distance that is nan or infinite, or a latitude beyond
+// 90 degrees (pi / 2 radians), is refused, the poles are accepted.
+TYPED_TEST(Geodesic, RefuseNonFiniteInputAndALatitudeBeyondNinetyDegrees) {
+  using S = TypeParam;
+  const S nan = std::numeric_limits<S>::quiet_NaN(), inf = std::numeric_limits<S>::infinity();
+  for (const Model model : {Model::sphere, Model::wgs84}) {
+    const S base[4] = {S(10), S(20), S(30), S(40)};  // lat, lon, lat0, lon0
+    const struct { int index; S value; } bad[] = {{0, nan}, {0, S(90.1)}, {0, -inf}, {1, nan}, {1, inf}, {2, S(91)}, {3, -inf}};
+    for (const auto& b : bad) {
+      S a[4] = {base[0], base[1], base[2], base[3]};
+      a[b.index] = b.value;
+      EXPECT_THROW(geodesic::bearing_and_range(a[0], a[1], a[2], a[3], model), std::invalid_argument);
+    }
+    const S dbase[4] = {S(10), S(20), S(30), S(1000)};  // lat0, lon0, bearing, distance
+    const struct { int index; S value; } dbad[] = {{0, nan}, {0, S(-90.5)}, {1, inf}, {2, nan}, {2, inf}, {3, nan}, {3, -inf}};
+    for (const auto& b : dbad) {
+      S a[4] = {dbase[0], dbase[1], dbase[2], dbase[3]};
+      a[b.index] = b.value;
+      EXPECT_THROW(geodesic::destination(a[0], a[1], a[2], a[3], model), std::invalid_argument);
+    }
+    // the limit is the binary64 pi / 2 in radians: a number above it is refused, the poles in degrees are accepted
+    EXPECT_THROW(geodesic::destination(S(1.5707965), S(0), S(0), S(1), model, S(6371000), Unit::rad), std::invalid_argument);
+    EXPECT_THROW(geodesic::bearing_and_range(S(1.5707965), S(0), S(0), S(0), model, S(6371000), Unit::rad), std::invalid_argument);
+    EXPECT_GT(geodesic::bearing_and_range(S(90), S(0), S(-90), S(0), model).range, S(1.9e7));
+    EXPECT_NEAR(geodesic::destination(S(90), S(0), S(0), S(1), model).lat, S(90), S(1e-3));
+    EXPECT_NO_THROW(geodesic::destination(S(1.5707), S(0), S(0), S(1), model, S(6371000), Unit::rad));
+  }
 }

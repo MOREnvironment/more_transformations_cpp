@@ -38,6 +38,7 @@
 #include <cmath>
 #include <limits>
 #include <stdexcept>
+#include <string>
 
 #include "more_transformations/angles.hpp"
 #include "more_transformations/constants.hpp"
@@ -702,8 +703,9 @@ bool coincident(S lat, S lon, S lat0, S lon0, Unit unit) noexcept {
 /// Sphere in float: the haversine form c = 2 atan2(sqrt(a), sqrt(1 - a)) loses accuracy near the antipode, because
 /// 1 - a has an absolute error of eps(float) and c is then wrong by about eps / (pi - c) (343 m at 0.1 degree from the
 /// antipode); in double the same form is accurate to a few metres there, so double is unaffected.
-/// Throws std::invalid_argument for a radius that is not positive and finite (sphere only), and, on the ellipsoid,
-/// for a non-finite latitude or longitude (the Python ValueError).
+/// Throws std::invalid_argument for a radius that is not positive and finite (sphere only), and, in both models, for a
+/// latitude, longitude, reference latitude or reference longitude that is nan or infinite or a latitude beyond 90
+/// degrees (pi / 2 radians) in magnitude (the Python ValueError, which names the argument).
 template <class S>
 angles::BearingRange<S> bearing_and_range(S lat, S lon, S lat0, S lon0, Model model = Model::sphere,
                                           more_transformations::detail::nodeduce<S> radius =
@@ -714,6 +716,10 @@ angles::BearingRange<S> bearing_and_range(S lat, S lon, S lat0, S lon0, Model mo
   if (model == Model::sphere && !(radius > S(0) && std::isfinite(radius))) {
     throw std::invalid_argument("radius must be positive");
   }
+  more_transformations::detail::check_argument(lat, "lat", true, unit);
+  more_transformations::detail::check_argument(lon, "lon", false, unit);
+  more_transformations::detail::check_argument(lat0, "lat0", true, unit);
+  more_transformations::detail::check_argument(lon0, "lon0", false, unit);
   S d, bearing_rad;  // distance [m] and initial bearing [rad, 0 to 2 pi) from the reference to the point
   if (coincident(lat, lon, lat0, lon0, unit)) {
     d = S(0);
@@ -746,8 +752,9 @@ angles::BearingRange<S> bearing_and_range(S lat, S lon, S lat0, S lon0, Model mo
 /// bearing in `unit` and a distance [m] (Snyder 1987, eqs. 5-5 and 5-6, p. 31 for the sphere; Karney 2013, eqs. 5-26
 /// for the ellipsoid, where the arc of the auxiliary sphere that belongs to the distance is found by Helmert's
 /// inversion of the distance series, eqs. 7, 15, 20). A negative distance runs the geodesic backwards.
-/// Throws std::invalid_argument for a radius that is not positive and finite (sphere only), and, on the ellipsoid,
-/// for a non-finite latitude, longitude or bearing (the Python ValueError).
+/// Throws std::invalid_argument for a radius that is not positive and finite (sphere only), and, in both models, for a
+/// reference latitude, longitude, bearing or distance that is nan or infinite or a reference latitude beyond 90 degrees
+/// (pi / 2 radians) in magnitude (the Python ValueError, which names the argument).
 template <class S>
 LatLon<S> destination(S lat0, S lon0, S bearing, S distance, Model model = Model::sphere,
                       more_transformations::detail::nodeduce<S> radius = static_cast<S>(constants::EARTH_RADIUS_M),
@@ -757,6 +764,10 @@ LatLon<S> destination(S lat0, S lon0, S bearing, S distance, Model model = Model
   if (model == Model::sphere && !(radius > S(0) && std::isfinite(radius))) {
     throw std::invalid_argument("radius must be positive");
   }
+  more_transformations::detail::check_argument(lat0, "lat0", true, unit);
+  more_transformations::detail::check_argument(lon0, "lon0", false, unit);
+  more_transformations::detail::check_argument(bearing, "bearing", false, unit);
+  more_transformations::detail::check_argument(distance, "distance", false, unit);
   const S bearing_rad = radians(bearing, unit);
   S lat2, lon2;
   if (model == Model::sphere) {

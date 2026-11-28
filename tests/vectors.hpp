@@ -236,6 +236,22 @@ inline std::string show(const std::vector<double>& v) {
   return s.str();
 }
 
+/// Whether the first `n` arguments of a row hold a nan or an infinity, or one of the arguments listed in `latitudes`
+/// (indices) has a magnitude beyond 90 degrees (pi / 2 radians for unit=rad): what release 1.0.1 refuses in the geodetic
+/// functions that take a position, at the binary64 arguments of the row or, with `single`, at their binary32 roundings.
+inline bool non_finite_or_beyond_pole(const Row& row, std::size_t n, const std::vector<std::size_t>& latitudes, bool single) {
+  const bool rad = row.options.count("unit") && row.options.at("unit") == "rad";
+  const double limit = rad ? 1.5707963267948966 : 90.0;
+  if (row.args.size() < n) return false;
+  // a float row is Python at the arguments rounded to binary32: the float pi / 2 is above the binary64 one
+  const auto value = [&](std::size_t i) { return single ? static_cast<double>(static_cast<float>(row.args[i][0])) : row.args[i][0]; };
+  for (std::size_t i = 0; i < n; ++i)
+    if (row.args[i].empty() || !std::isfinite(value(i))) return true;
+  for (const std::size_t i : latitudes)
+    if (std::abs(value(i)) > limit) return true;
+  return false;
+}
+
 /// Compare every row of tests/data/<module>.csv with the C++ function of the same name. In float only the rows
 /// marked f32 are compared, with the Python result at the binary32-rounded arguments. `tolerance` overrides the
 /// default tolerance for single functions. Every function of the file needs a dispatcher, every dispatcher a row.
