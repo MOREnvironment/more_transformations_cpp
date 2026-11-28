@@ -305,3 +305,48 @@ TYPED_TEST(Magnetic, RefuseNonFiniteInputAndALatitudeBeyondNinetyDegrees) {
   EXPECT_NO_THROW(magnetic::field_ned(S(-90), S(0), S(0), date));
   EXPECT_NO_THROW(magnetic::field_ned(S(1.5707), S(0), S(0), date, false, Unit::rad));
 }
+
+// Table 6 of Chulliat, A., Brown, W., Nair, M., Gomez Perez, N., Young, L.-Y., Watson, C., Boneh, N., Beggan, C., Meyer,
+// B. and Paniccia, M. (2025). The US/UK World Magnetic Model for 2025-2030: Technical Report. NOAA National Centers for
+// Environmental Information, doi:10.25923/prbc-s316, p. 27: the WMM2025 test values, main field only.
+// Columns: date, height [km], lat [deg], lon [deg], X, Y, Z [nT], I, D [deg].
+namespace {
+struct Table6Row {
+  double date, h_km, lat, lon, X, Y, Z, I, D;
+};
+const Table6Row kTable6[] = {
+    {2025.0, 0, 80, 0, 6521.6, 145.9, 54791.5, 83.21, 1.28},
+    {2025.0, 0, 0, 120, 39677.8, -109.6, -10580.2, -14.93, -0.16},
+    {2025.0, 0, -80, 240, 6117.5, 15751.9, -52022.5, -72.00, 68.78},
+    {2025.0, 100, 80, 0, 6216.0, 92.4, 52598.8, 83.26, 0.85},
+    {2025.0, 100, 0, 120, 37688.6, -96.2, -10152.1, -15.08, -0.15},
+    {2025.0, 100, -80, 240, 5907.6, 14780.3, -49540.7, -72.19, 68.21},
+    {2027.5, 0, 80, 0, 6500.8, 294.5, 54869.4, 83.24, 2.59},
+    {2027.5, 0, 0, 120, 39701.6, -167.4, -10381.8, -14.65, -0.24},
+    {2027.5, 0, -80, 240, 6200.7, 15730.3, -51783.7, -71.92, 68.49},
+    {2027.5, 100, 80, 0, 6196.7, 233.8, 52670.5, 83.29, 2.16},
+    {2027.5, 100, 0, 120, 37711.5, -148.7, -9969.8, -14.81, -0.23},
+    {2027.5, 100, -80, 240, 5984.0, 14760.1, -49317.7, -72.10, 67.93},
+};
+}  // namespace
+
+TYPED_TEST(Magnetic, ReproducesThePublishedWmm2025TestValues) {
+  using S = TypeParam;
+  // the table is rounded to 0.1 nT and 0.01 degrees: half a unit, with a margin for the last digit (as Python); the
+  // report allows a little more for single precision, which the 0.06 nT and 0.006 degrees here also meet
+  for (const auto& row : kTable6) {
+    const auto f = magnetic::field_ned(S(row.lat), S(row.lon), S(row.h_km * 1000.0), magnetic::Date(row.date));
+    EXPECT_NEAR(static_cast<double>(f.B(0)), row.X, 0.06) << row.date << " " << row.h_km << " " << row.lat;
+    EXPECT_NEAR(static_cast<double>(f.B(1)), row.Y, 0.06) << row.date << " " << row.h_km << " " << row.lat;
+    EXPECT_NEAR(static_cast<double>(f.B(2)), row.Z, 0.06) << row.date << " " << row.h_km << " " << row.lat;
+    EXPECT_NEAR(static_cast<double>(f.inclination), row.I, 0.006) << row.date << " " << row.h_km << " " << row.lat;
+    EXPECT_NEAR(static_cast<double>(f.declination), row.D, 0.006) << row.date << " " << row.h_km << " " << row.lat;
+    EXPECT_EQ(magnetic::declination(S(row.lat), S(row.lon), S(row.h_km * 1000.0), magnetic::Date(row.date)), f.declination);
+  }
+}
+
+TEST(MagneticDate, EveryDateOfYear9999IsAccepted) {
+  EXPECT_EQ(magnetic::decimal_year(civil(9999, 1, 1)), 9999.0);
+  EXPECT_EQ(magnetic::decimal_year(civil(9999, 12, 31)), 9999.0 + 364.0 / 365.0);
+  EXPECT_EQ(magnetic::decimal_year(civil(2100, 12, 31)), 2100.0 + 364.0 / 365.0);  // 2100 is not a leap year
+}
