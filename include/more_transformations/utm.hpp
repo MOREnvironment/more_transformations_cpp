@@ -104,7 +104,8 @@ S prime_vertical(S lat, const Ellipsoid<S>& ell) noexcept {
 /// The zone, the hemisphere and the latitude domain are decided in double from the exact input, so float and double
 /// choose as Python does; the coordinates are in S. There are no Norway or Svalbard exceptions to the 6 degree zones.
 /// Throws std::domain_error if the latitude is outside [-80, 84] degrees, and std::invalid_argument if `zone` is
-/// outside 1 to 60 or, with no `zone`, the longitude is not finite.
+/// outside 1 to 60 or the longitude is not finite (with or without `zone`). A latitude that is nan or infinite is
+/// outside [-80, 84] and throws std::domain_error.
 template <class S>
 Utm<S> from_llh(S lat, S lon, Unit unit = Unit::deg, std::optional<int> zone = std::nullopt,
                 const Ellipsoid<S>& ell = wgs84<S>()) {
@@ -119,6 +120,7 @@ Utm<S> from_llh(S lat, S lon, Unit unit = Unit::deg, std::optional<int> zone = s
   const double rad_to_deg = 180.0 / 3.141592653589793;
   const double lat_w = unit == Unit::rad ? static_cast<double>(lat) * rad_to_deg : static_cast<double>(lat);
   double lon_w = unit == Unit::rad ? static_cast<double>(lon) * rad_to_deg : static_cast<double>(lon);
+  if (!std::isfinite(lon_w)) throw std::invalid_argument("lon must be finite");  // with or without a given zone
   if (unit == Unit::rad) {
     lat = from_rad(lat, Unit::deg);
     lon = from_rad(lon, Unit::deg);
@@ -132,7 +134,6 @@ Utm<S> from_llh(S lat, S lon, Unit unit = Unit::deg, std::optional<int> zone = s
   lon_w = lon_w == 180.0 ? -180.0 : lon_w;
   int z;
   if (!zone) {
-    if (!std::isfinite(lon_w)) throw std::invalid_argument("the longitude must be finite to find its zone");
     z = static_cast<int>((lon_w + 180.0) / 6.0) + 1;  // zones of 6 deg numbered east from 180 deg (Snyder 1987, p. 57)
     z = z < 60 ? z : 60;                                // keeps zone 60 if rounding gives lon = 180
   } else {

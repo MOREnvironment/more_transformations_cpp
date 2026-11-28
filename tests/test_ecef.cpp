@@ -88,7 +88,16 @@ constexpr S eps() {
 
 }  // namespace
 
-TYPED_TEST(Ecef, AgreeWithPython) { mt_test::run_vectors<TypeParam>("ecef", table<TypeParam>()); }
+TYPED_TEST(Ecef, AgreeWithPython) {
+  // rows of ecef_to_llh with a coordinate beyond 1e100 m or nan: 1.0.0 returned a value or another error, 1.0.1 refuses
+  const auto overflowing = [](const mt_test::Row& row) {
+    if (row.function != "ecef_to_llh" || row.args.size() < 3) return false;
+    for (int i = 0; i < 3; ++i)
+      if (!row.args[i].empty() && !(std::abs(row.args[i][0]) <= 1e100)) return true;
+    return false;
+  };
+  mt_test::run_vectors<TypeParam>("ecef", table<TypeParam>(), {}, overflowing);
+}
 
 TYPED_TEST(Ecef, EquatorAndPoleClosedForms) {
   using S = TypeParam;
@@ -154,7 +163,27 @@ TYPED_TEST(Ecef, HeightDomainAndTolerance) {
     (void)ecef::ecef_to_llh(q(0), q(1), q(2), S(0));
   } catch (const std::domain_error&) {
   }
-  EXPECT_THROW(ecef::ecef_to_llh(std::numeric_limits<S>::quiet_NaN(), S(0), S(0)), std::domain_error);
+  EXPECT_THROW(ecef::ecef_to_llh(std::numeric_limits<S>::quiet_NaN(), S(0), S(0)), std::invalid_argument);
+}
+
+// Python 1.0.1: a coordinate that is nan or larger than 1e100 m would overflow the squares of the iteration. In float
+// every finite number is inside the bound, so only an infinity or nan is refused; the decision is taken in double.
+TYPED_TEST(Ecef, RefusesACoordinateThatWouldOverflowTheIteration) {
+  using S = TypeParam;
+  const S inf = std::numeric_limits<S>::infinity(), nan = std::numeric_limits<S>::quiet_NaN();
+  const S big = S(1e30);
+  for (const auto& p : {Vec3<S>(inf, S(0), S(0)), Vec3<S>(S(0), -inf, S(0)), Vec3<S>(nan, S(0), S(0)),
+                        Vec3<S>(S(0), S(0), nan)})
+    EXPECT_THROW(ecef::ecef_to_llh(p(0), p(1), p(2)), std::invalid_argument);
+  if (std::is_same<S, double>::value) {
+    EXPECT_THROW(ecef::ecef_to_llh(S(1.4e154), S(0), S(0)), std::invalid_argument);
+    EXPECT_THROW(ecef::ecef_to_llh(S(0), S(-1e200), S(0)), std::invalid_argument);
+    EXPECT_THROW(ecef::ecef_to_llh(S(1e101), S(0), S(0)), std::invalid_argument);
+    EXPECT_THROW(ecef::ecef_to_llh(S(1), S(1), S(1e150)), std::invalid_argument);
+  }
+  // far inside the bound, Python returns h = x - a
+  EXPECT_NEAR(static_cast<double>(ecef::ecef_to_llh(S(1e9), S(0), S(0)).h), 1e9 - 6378137.0, 1e9 * 1e-5);
+  EXPECT_NO_THROW(ecef::ecef_to_llh(big, S(0), S(0)));  // inside the bound, no overflow in float either
 }
 
 TYPED_TEST(Ecef, BearingGravityAndRadii) {

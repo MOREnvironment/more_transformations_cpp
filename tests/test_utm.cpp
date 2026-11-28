@@ -58,7 +58,13 @@ constexpr bool single() {
 
 }  // namespace
 
-TYPED_TEST(Utm, AgreeWithPython) { mt_test::run_vectors<TypeParam>("utm", table<TypeParam>()); }
+TYPED_TEST(Utm, AgreeWithPython) {
+  // rows of from_llh with a longitude that is nan or infinite: 1.0.0 returned a value or another error, 1.0.1 refuses
+  const auto non_finite_longitude = [](const mt_test::Row& row) {
+    return row.function == "from_llh" && row.args.size() >= 2 && !row.args[1].empty() && !std::isfinite(row.args[1][0]);
+  };
+  mt_test::run_vectors<TypeParam>("utm", table<TypeParam>(), {}, non_finite_longitude);
+}
 
 // Snyder (1987), Appendix A, Transverse Mercator (ellipsoid), forward equations, pp. 269-270: Clarke 1866, 40 30' N,
 // 73 30' W gives x = 127,106.5 m and y = 4,484,124.4 m, with the UTM zone-18 parameters (origin 75 W, k0 = 0.9996);
@@ -151,6 +157,16 @@ TYPED_TEST(Utm, ErrorsAndDistance) {
   EXPECT_THROW(utm::from_llh(S(60), S(10), Unit::deg, 0), std::invalid_argument);
   EXPECT_THROW(utm::from_llh(S(60), S(10), Unit::deg, 61), std::invalid_argument);
   EXPECT_THROW(utm::from_llh(S(60), std::numeric_limits<S>::quiet_NaN()), std::invalid_argument);
+  // Python 1.0.1: a non-finite longitude is refused with or without a zone, in degrees and in radians; a non-finite
+  // latitude is outside the domain
+  const S nan = std::numeric_limits<S>::quiet_NaN(), inf = std::numeric_limits<S>::infinity();
+  for (const S bad : {nan, inf, -inf}) {
+    for (const std::optional<int> zone : {std::optional<int>(), std::optional<int>(32)})
+      EXPECT_THROW(utm::from_llh(S(63.4), bad, Unit::deg, zone), std::invalid_argument);
+    EXPECT_THROW(utm::from_llh(S(1.1), bad, Unit::rad), std::invalid_argument);
+    EXPECT_THROW(utm::from_llh(bad, S(10.4)), std::domain_error);
+  }
+  EXPECT_EQ(utm::from_llh(S(63.4), S(10.4), Unit::deg, 32).zone, 32);
   EXPECT_THROW(utm::to_llh(S(6e6), S(5e5), 0, true), std::invalid_argument);
   EXPECT_THROW(utm::to_llh(S(6e6), S(5e5), 61, true), std::invalid_argument);
   EXPECT_NEAR(utm::distance(S(100), S(500000), 32, true, S(0), S(500300), 32, true), S(316.2277660168), S(1e-3));

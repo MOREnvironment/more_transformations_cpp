@@ -239,8 +239,9 @@ inline std::string show(const std::vector<double>& v) {
 /// Compare every row of tests/data/<module>.csv with the C++ function of the same name. In float only the rows
 /// marked f32 are compared, with the Python result at the binary32-rounded arguments. `tolerance` overrides the
 /// default tolerance for single functions. Every function of the file needs a dispatcher, every dispatcher a row.
-/// `refused_since_1_0_1` marks rows whose Python 1.0.0 result is a value that release 1.0.1 refuses (it raises
-/// ValueError); the library follows 1.0.1, so such a row must raise std::invalid_argument and its value is not compared.
+/// `refused_since_1_0_1` marks rows whose Python 1.0.0 result is a value, or an error of another kind, that release
+/// 1.0.1 refuses with ValueError; the library follows 1.0.1, so such a row must raise std::invalid_argument and its
+/// expected result is not compared.
 template <class S>
 void run_vectors(const std::string& module, const Table<S>& table, const std::map<std::string, double>& tolerance = {},
                  const std::function<bool(const Row&)>& refused_since_1_0_1 = nullptr) {
@@ -259,8 +260,7 @@ void run_vectors(const std::string& module, const Table<S>& table, const std::ma
     }
     if (single && !row.f32) continue;
     std::string expected = single ? row.result_f32 : row.result;
-    if (refused_since_1_0_1 && refused_since_1_0_1(row) && expected.rfind("raises:", 0) != 0)
-      expected = "raises:invalid_argument";
+    if (refused_since_1_0_1 && refused_since_1_0_1(row)) expected = "raises:invalid_argument";
     const auto tol_it = tolerance.find(row.function);
     const double tol = tol_it == tolerance.end() ? default_tolerance<S>() : tol_it->second;
     const Args<S> args(row);

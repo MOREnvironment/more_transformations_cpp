@@ -112,7 +112,8 @@ Vec3<S> llh_to_ecef(S lat, S lon, S h, Unit unit = Unit::deg) noexcept {
 /// in double and, scaled to the precision as the design prescribes, 1e-12 eps(S) / eps(double) (5.4e-4 in float:
 /// the step shrinks by about 1e-4 per update, so the latitude is then accurate to about 5e-8 rad, the rounding of a
 /// binary32 latitude).
-/// Throws std::domain_error if 20 updates do not reach `tol`, or the height is below -1e5 m (1 mm allowance), the
+/// Throws std::invalid_argument if a coordinate is nan or larger than 1e100 m in magnitude (the squares of the
+/// iteration would overflow), and std::domain_error if 20 updates do not reach `tol`, or the height is below -1e5 m (1 mm allowance), the
 /// supported domain -1e5 m <= h <= 1e9 m. The height refusal is decided in double from the exact input, so float and
 /// double refuse the same points; the returned height is in S.
 /// Earth centre (0, 0, 0): lat = 0, lon = 0, h = -a is returned. Polar axis (p = 0, z != 0): latitude sign(z) 90
@@ -123,6 +124,13 @@ Llh<S> ecef_to_llh(S x, S y, S z, more_transformations::detail::nodeduce<S> tol 
   more_transformations::detail::check_scalar<S>();
   using namespace more_transformations::detail;
   tolerance(tol, "tol");
+  // Overflow guard (the squares of the iteration): every coordinate at most 1e100 m in magnitude, nan refused. The bound
+  // is 1e91 times the supported height; the squares of a double stay below 1e200, far under its maximum, whose square
+  // root is 1.3e154. A decision, taken in double from the exact input: no finite float exceeds it, an infinite or nan
+  // one is refused. The norm of x and y below is formed in double so that a float cannot overflow in it.
+  if (!(std::abs(static_cast<double>(x)) <= 1e100 && std::abs(static_cast<double>(y)) <= 1e100 &&
+        std::abs(static_cast<double>(z)) <= 1e100))
+    throw std::invalid_argument("ecef_to_llh: the point (x, y, z) is outside the supported domain (each coordinate at most 1e100 m in magnitude)");
   const S a = K<S>(constants::WGS84_A), e2 = detail::e2<S>();
   // p = sqrt(x^2 + y^2) (Fossen 2011, Algorithm 2.4, step 1, p. 37), formed in double and rounded to S: for double it
   // is the very sqrt(x^2 + y^2), for float it cannot overflow where a double does not.
