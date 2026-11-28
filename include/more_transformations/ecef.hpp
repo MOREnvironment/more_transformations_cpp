@@ -127,13 +127,14 @@ Llh<S> ecef_to_llh(S x, S y, S z, more_transformations::detail::nodeduce<S> tol 
   // Overflow guard (the squares of the iteration): every coordinate at most 1e100 m in magnitude, nan refused. The bound
   // is 1e91 times the supported height; the squares of a double stay below 1e200, far under its maximum, whose square
   // root is 1.3e154. A decision, taken in double from the exact input: no finite float exceeds it, an infinite or nan
-  // one is refused. The norm of x and y below is formed in double so that a float cannot overflow in it.
+  // one is refused. The squares of x and y below are formed in double, so a float cannot overflow in them.
   if (!(std::abs(static_cast<double>(x)) <= 1e100 && std::abs(static_cast<double>(y)) <= 1e100 &&
         std::abs(static_cast<double>(z)) <= 1e100))
     throw std::invalid_argument("ecef_to_llh: the point (x, y, z) is outside the supported domain (each coordinate at most 1e100 m in magnitude)");
   const S a = K<S>(constants::WGS84_A), e2 = detail::e2<S>();
   // p = sqrt(x^2 + y^2) (Fossen 2011, Algorithm 2.4, step 1, p. 37), formed in double and rounded to S: for double it
-  // is the very sqrt(x^2 + y^2), for float it cannot overflow where a double does not.
+  // is the very sqrt(x^2 + y^2); for float the squares cannot overflow, but p overflows to infinity when sqrt(x^2 + y^2) >
+  // FLT_MAX, and the latitude is then wrong. That is far outside the supported domain (h <= 1e9 m).
   const double p_w = std::sqrt(static_cast<double>(x) * static_cast<double>(x) +
                                static_cast<double>(y) * static_cast<double>(y));
   const S p = static_cast<S>(p_w);
