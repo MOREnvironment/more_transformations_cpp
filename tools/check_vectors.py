@@ -5,17 +5,21 @@ Regenerating the vectors on another machine or with another NumPy changes the la
 linear algebra of NumPy rounds differently), so a byte comparison confuses round-off with a change of the source. This
 script compares the files module by module instead:
 
+* the set of regenerated files must equal the set of committed files, except the two files that the generator does
+  not write (ecef_refusals.csv and utm_zones.csv, see ORACLE_FILES): a missing or an extra module is a difference;
 * every comment line (the version of the Python library, the geodetic allowances, the kinds of the result elements)
   must be equal;
 * the header and the number of rows must be equal, and in every row the function, the options and the ``f32`` flag;
 * the arguments, the result and the binary32 result are compared number by number within 1e-12 (1 + |committed|),
-  with nan equal to nan and an infinity equal to the same infinity; the generated inputs are numbers too;
+  with nan equal to nan and an infinity equal to the same infinity; the generated inputs are numbers too, and so are
+  the integer fields (a zone, a hemisphere), which therefore differ only by more than the tolerance;
 * the constants (constants.csv) must be equal as text;
 * a result that is an error (``raises:...``) must be the same error, and a value must not turn into an error.
 
     python3 tools/check_vectors.py REGENERATED_DIR [COMMITTED_DIR]
 
-COMMITTED_DIR defaults to tests/data. Only the files present in REGENERATED_DIR are compared. Exit status 0 if all agree.
+COMMITTED_DIR defaults to tests/data. Known limit: the arguments are compared as one flat list of numbers, so
+``63.4;10.4`` and ``63.4 10.4`` (a merged argument group) are not told apart. Exit status 0 if all agree.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ import sys
 from pathlib import Path
 
 TOLERANCE = 1e-12
+ORACLE_FILES = {"ecef_refusals.csv", "utm_zones.csv"}  # written by their own generators, not by generate_vectors.py
 MAX_REPORTED = 20
 
 
@@ -95,6 +100,9 @@ def main() -> int:
         print(f"no csv file in {regenerated}")
         return 2
     problems: list[str] = []
+    expected = {path.name for path in committed.glob("*.csv")} - ORACLE_FILES
+    for name in sorted(expected - {path.name for path in files}):
+        problems.append(f"{name}: committed but not regenerated")
     for path in files:
         old = committed / path.name
         if not old.exists():

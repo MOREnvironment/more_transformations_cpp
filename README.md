@@ -181,9 +181,12 @@ python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformation
 python3 tools/check_vectors.py /tmp/regenerated
 ```
 
-`tools/check_vectors.py` compares a regeneration with the committed files: metadata, version, case list, options, `f32`
-flags and discrete fields exactly, the numbers (generated inputs too) within `1e-12 (1 + |r|)`. The last digits of a
-regeneration differ between machines, so the files are not diffed as text.
+`tools/check_vectors.py` compares a regeneration with the committed files: the set of files (a missing or extra module fails; the two
+oracle files `ecef_refusals.csv` and `utm_zones.csv` are written by their own generators and are left out), the
+comment lines, the header, the number of rows, and in every row the function, the options and the `f32` flag, exactly;
+the arguments and results (generated inputs and integer fields too) number by number within `1e-12 (1 + |r|)`, and an
+error result must be the same error. It does not tell apart a merged argument group (`63.4;10.4` against `63.4 10.4`).
+The last digits of a regeneration differ between machines, so the files are not diffed as text.
 
 ## 🧪 Tests
 
