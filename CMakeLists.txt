@@ -45,7 +45,6 @@ install(FILES
   ${CMAKE_CURRENT_BINARY_DIR}/more_transformations_cppConfig.cmake
   ${CMAKE_CURRENT_BINARY_DIR}/more_transformations_cppConfigVersion.cmake
   DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/cmake)
-install(FILES package.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME})
 
 if(MORE_TRANSFORMATIONS_BUILD_TESTS)
   include(CTest)

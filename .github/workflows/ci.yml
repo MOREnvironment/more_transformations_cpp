@@ -70,31 +70,6 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
-  ros:
-    name: ROS 2 Jazzy, colcon
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    container:
-      image: ros:jazzy-ros-base
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: src/more_transformations_cpp
-      - name: Install the dependencies
-        run: |
-          apt-get update
-          rosdep update --rosdistro jazzy
-          rosdep install --from-paths src --ignore-src -y --rosdistro jazzy
-      - name: Build and test
-        run: |
-          source /opt/ros/jazzy/setup.bash
-          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release -DMORE_TRANSFORMATIONS_WERROR=ON
-          colcon test --event-handlers console_direct+
-          colcon test-result --verbose
-
   vectors:
     name: Test vectors agree with the Python release
     runs-on: ubuntu-24.04
@@ -107,7 +82,7 @@ jobs:
       - name: Regenerate the vectors from the release of the same version
         run: |
           python -m venv /tmp/vectors
-          /tmp/vectors/bin/pip install "more-transformations==$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' package.xml)"
+          /tmp/vectors/bin/pip install "more-transformations==$(sed -n 's/^project(more_transformations_cpp VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
           /tmp/vectors/bin/python -I tools/generate_vectors.py --out /tmp/regenerated
           /tmp/vectors/bin/python -I tools/generate_utm_zones.py
           git diff --exit-code -- tests/data/utm_zones.csv  # exact binary32 inputs and integer zones
