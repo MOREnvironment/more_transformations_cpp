@@ -273,7 +273,9 @@ python3 tools/check_vectors.py /tmp/regenerated
 ```
 
 The check fails if the set of files differs, or if any header, row count, function, option or flag differs. It also
-fails if any number differs by more than `1e-12 (1 + |r|)`.
+fails if any number differs by more than `1e-12 (1 + |r|)`, plus, for a result of the geodetic modules, the same
+absolute `floor` as the tests. NumPy's trigonometric functions round differently on different processors, so a
+small local offset from an Earth-scale coordinate can change by about 1e-9 m between machines.
 
 ## References
 
