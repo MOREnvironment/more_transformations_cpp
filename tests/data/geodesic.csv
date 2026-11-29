@@ -10,10 +10,10 @@ bearing_and_range,model=wgs84;wrap=positive,1,10.0;20.0;10.0;20.0,0.0 0.0,0.0 0.
 bearing_and_range,model=sphere,1,-10.0;20.0;-10.0;20.0,0.0 0.0,0.0 0.0
 bearing_and_range,model=wgs84,1,-10.0;20.0;-10.0;20.0,0.0 0.0,0.0 0.0
 bearing_and_range,model=wgs84;wrap=positive,1,-10.0;20.0;-10.0;20.0,0.0 0.0,0.0 0.0
-bearing_and_range,model=sphere,1,90.0;5.0;90.0;-70.0,0.0 0.0,0.0 0.0
+bearing_and_range,model=sphere,0,90.0;5.0;90.0;-70.0,0.0 0.0,
 bearing_and_range,model=wgs84,0,90.0;5.0;90.0;-70.0,0.0 0.0,
 bearing_and_range,model=wgs84;wrap=positive,0,90.0;5.0;90.0;-70.0,0.0 0.0,
-bearing_and_range,model=sphere,1,-90.0;0.0;-90.0;45.0,0.0 0.0,0.0 0.0
+bearing_and_range,model=sphere,0,-90.0;0.0;-90.0;45.0,0.0 0.0,
 bearing_and_range,model=wgs84,0,-90.0;0.0;-90.0;45.0,0.0 0.0,
 bearing_and_range,model=wgs84;wrap=positive,0,-90.0;0.0;-90.0;45.0,0.0 0.0,
 bearing_and_range,model=sphere,1,10.0;180.0;10.0;-180.0,0.0 0.0,0.0 0.0
@@ -37,10 +37,10 @@ bearing_and_range,model=wgs84;wrap=positive,1,62.999999991;10.000000009;63.0;10.
 bearing_and_range,model=sphere,1,0.0;9e-09;0.0;0.0,90.0 0.0010007543398010284,90.0 0.0010007543238428798
 bearing_and_range,model=wgs84,1,0.0;9e-09;0.0;0.0,90.0 0.001001875417139462,90.0 0.0010018754011634364
 bearing_and_range,model=wgs84;wrap=positive,1,0.0;9e-09;0.0;0.0,90.0 0.001001875417139462,90.0 0.0010018754011634364
-bearing_and_range,model=sphere,1,89.999999991;0.0;90.0;0.0,180.0 0.0010007546578094662,0.0 0.0
+bearing_and_range,model=sphere,0,89.999999991;0.0;90.0;0.0,180.0 0.0010007546578094662,
 bearing_and_range,model=wgs84,0,89.999999991;0.0;90.0;0.0,180.0 0.0010052462960232881,
 bearing_and_range,model=wgs84;wrap=positive,0,89.999999991;0.0;90.0;0.0,180.0 0.0010052462960232881,
-bearing_and_range,model=sphere,1,-89.999999991;30.0;-90.0;-20.0,50.00001710950241 0.0010007547971620785,0.0 0.0
+bearing_and_range,model=sphere,0,-89.999999991;30.0;-90.0;-20.0,50.00001710950241 0.0010007547971620785,
 bearing_and_range,model=wgs84,0,-89.999999991;30.0;-90.0;-20.0,50.00000000000001 0.0010052462960232881,
 bearing_and_range,model=wgs84;wrap=positive,0,-89.999999991;30.0;-90.0;-20.0,50.00000000000001 0.0010052462960232881,
 bearing_and_range,model=sphere,1,63.0;10.0001;63.0;10.0,89.99995544847388 5.0481440315568245,89.99995538863716 5.054999573883771
@@ -136,22 +136,22 @@ bearing_and_range,model=wgs84;wrap=positive,0,90.0;0.0;-90.0;0.0,0.0 20003931.45
 bearing_and_range,model=sphere,0,-90.0;0.0;90.0;123.0,-118.5 20015086.79602057,
 bearing_and_range,model=wgs84,0,-90.0;0.0;90.0;123.0,-57.0 20003931.458625443,
 bearing_and_range,model=wgs84;wrap=positive,0,-90.0;0.0;90.0;123.0,303.0 20003931.458625443,
-bearing_and_range,model=sphere,1,90.0;0.0;0.0;0.0,0.0 10007543.398010286,0.0 10007543.398010286
+bearing_and_range,model=sphere,0,90.0;0.0;0.0;0.0,0.0 10007543.398010286,
 bearing_and_range,model=wgs84,0,90.0;0.0;0.0;0.0,0.0 10001965.729312722,
 bearing_and_range,model=wgs84;wrap=positive,0,90.0;0.0;0.0;0.0,0.0 10001965.729312722,
 bearing_and_range,model=sphere,0,-90.0;0.0;0.0;50.0,180.0 10007543.398010286,
 bearing_and_range,model=wgs84,0,-90.0;0.0;0.0;50.0,180.0 10001965.729312722,
 bearing_and_range,model=wgs84;wrap=positive,0,-90.0;0.0;0.0;50.0,180.0 10001965.729312722,
-bearing_and_range,model=sphere,1,90.0;40.0;63.4;10.4,3.8702134499671364e-15 2957785.0487452624,3.870213701152234e-15 2957784.879075269
+bearing_and_range,model=sphere,0,90.0;40.0;63.4;10.4,3.8702134499671364e-15 2957785.0487452624,
 bearing_and_range,model=wgs84,0,90.0;40.0;63.4;10.4,9.402880849813373e-153 2968995.230211688,
 bearing_and_range,model=wgs84;wrap=positive,0,90.0;40.0;63.4;10.4,9.402880849813373e-153 2968995.230211688,
-bearing_and_range,model=sphere,1,63.4;10.4;90.0;40.0,-150.4 2957785.0487452624,-150.39999961853027 2957784.879075269
+bearing_and_range,model=sphere,0,63.4;10.4;90.0;40.0,-150.4 2957785.0487452624,
 bearing_and_range,model=wgs84,0,63.4;10.4;90.0;40.0,-150.4 2968995.230211688,
 bearing_and_range,model=wgs84;wrap=positive,0,63.4;10.4;90.0;40.0,209.6 2968995.230211688,
-bearing_and_range,model=sphere,1,0.0;0.0;90.0;0.0,180.0 10007543.398010286,180.0 10007543.398010286
+bearing_and_range,model=sphere,0,0.0;0.0;90.0;0.0,180.0 10007543.398010286,
 bearing_and_range,model=wgs84,0,0.0;0.0;90.0;0.0,180.0 10001965.729312722,
 bearing_and_range,model=wgs84;wrap=positive,0,0.0;0.0;90.0;0.0,180.0 10001965.729312722,
-bearing_and_range,model=sphere,1,0.0;0.0;-90.0;17.0,-17.0 10007543.398010286,-17.0 10007543.398010286
+bearing_and_range,model=sphere,0,0.0;0.0;-90.0;17.0,-17.0 10007543.398010286,
 bearing_and_range,model=wgs84,0,0.0;0.0;-90.0;17.0,-17.0 10001965.729312722,
 bearing_and_range,model=wgs84;wrap=positive,0,0.0;0.0;-90.0;17.0,343.0 10001965.729312722,
 bearing_and_range,model=sphere,1,63.4;10.4;63.5;10.9,-113.88229189098087 27225.06292827892,-113.88196652619212 27224.9930272948
@@ -192,9 +192,9 @@ bearing_and_range,unit=rad;wrap=positive,1,0.17453292519943295;0.349065850398865
 bearing_and_range,model=wgs84;unit=rad,1,-0.17453292519943295;0.3490658503988659;-0.17453292519943295;0.3490658503988659,0.0 0.0,0.0 0.0
 bearing_and_range,unit=rad;wrap=positive,1,-0.17453292519943295;0.3490658503988659;-0.17453292519943295;0.3490658503988659,0.0 0.0,0.0 0.0
 bearing_and_range,model=wgs84;unit=rad,0,1.5707963267948966;0.08726646259971647;1.5707963267948966;-1.2217304763960306,0.0 0.0,
-bearing_and_range,unit=rad;wrap=positive,1,1.5707963267948966;0.08726646259971647;1.5707963267948966;-1.2217304763960306,0.0 0.0,4.057890515025479 0.33906217478431255
+bearing_and_range,unit=rad;wrap=positive,0,1.5707963267948966;0.08726646259971647;1.5707963267948966;-1.2217304763960306,0.0 0.0,
 bearing_and_range,model=wgs84;unit=rad,0,-1.5707963267948966;0.0;-1.5707963267948966;0.7853981633974483,0.0 0.0,
-bearing_and_range,unit=rad;wrap=positive,1,-1.5707963267948966;0.0;-1.5707963267948966;0.7853981633974483,0.0 0.0,1.1780972341683251 0.21314340030697038
+bearing_and_range,unit=rad;wrap=positive,0,-1.5707963267948966;0.0;-1.5707963267948966;0.7853981633974483,0.0 0.0,
 bearing_and_range,model=wgs84;unit=rad,1,0.17453292519943295;3.141592653589793;0.17453292519943295;-3.141592653589793,0.0 0.0,1.5707963116140906 1.0983575724933574
 bearing_and_range,unit=rad;wrap=positive,1,0.17453292519943295;3.141592653589793;0.17453292519943295;-3.141592653589793,0.0 0.0,1.5707963116428247 1.0970177960335665
 bearing_and_range,model=wgs84;unit=rad,1,0.17453292519943295;0.0;0.17453292519943295;6.283185307179586,0.0 0.0,-1.5707963116140906 1.0983575724933574
@@ -210,9 +210,9 @@ bearing_and_range,unit=rad;wrap=positive,1,1.0995574285993481;0.1745329253565126
 bearing_and_range,model=wgs84;unit=rad,1,0.0;1.5707963267948964e-10;0.0;0.0,1.5707963267948966 0.001001875417139462,1.5707963267948966 0.0010018753814464154
 bearing_and_range,unit=rad;wrap=positive,1,0.0;1.5707963267948964e-10;0.0;0.0,1.5707963267948966 0.0010007543398010284,1.5707963267948966 0.0010007543041479217
 bearing_and_range,model=wgs84;unit=rad,0,1.5707963266378169;0.0;1.5707963267948966;0.0,3.141592653589793 0.0010052462960232881,
-bearing_and_range,unit=rad;wrap=positive,1,1.5707963266378169;0.0;1.5707963267948966;0.0,3.141592653589793 0.0010007546578094662,0.0 0.0
+bearing_and_range,unit=rad;wrap=positive,0,1.5707963266378169;0.0;1.5707963267948966;0.0,3.141592653589793 0.0010007546578094662,
 bearing_and_range,model=wgs84;unit=rad,0,-1.5707963266378169;0.5235987755982988;-1.5707963267948966;-0.3490658503988659,0.8726646259971649 0.0010052462960232881,
-bearing_and_range,unit=rad;wrap=positive,1,-1.5707963266378169;0.5235987755982988;-1.5707963267948966;-0.3490658503988659,0.8726649246143151 0.0010007547971620785,5.148721295591217 0.2353859189371799
+bearing_and_range,unit=rad;wrap=positive,0,-1.5707963266378169;0.5235987755982988;-1.5707963267948966;-0.3490658503988659,0.8726649246143151 0.0010007547971620785,
 bearing_and_range,model=wgs84;unit=rad,1,1.0995574287564276;0.17453467052868493;1.0995574287564276;0.17453292519943295,1.5707955492450214 5.0672824015095275,1.5707955500885453 5.0617855296624095
 bearing_and_range,unit=rad;wrap=positive,1,1.0995574287564276;0.17453467052868493;1.0995574287564276;0.17453292519943295,1.570795549224079 5.0481440315568245,1.5707955500628836 5.042667920954017
 bearing_and_range,model=wgs84;unit=rad,1,0.0;0.17453292519943295;0.0;0.0,1.5707963267948966 1113194.9079327357,1.5707963267948966 1113194.8755491078
@@ -494,31 +494,31 @@ bearing_and_range,model=wgs84,0,nan;20.0;0.0;0.0,raises:invalid_argument,
 bearing_and_range,model=wgs84,0,10.0;nan;0.0;0.0,raises:invalid_argument,
 bearing_and_range,model=wgs84,0,10.0;20.0;nan;0.0,raises:invalid_argument,
 bearing_and_range,model=wgs84,0,10.0;20.0;0.0;nan,raises:invalid_argument,
-bearing_and_range,,0,nan;20.0;0.0;0.0,nan 0.0,
+bearing_and_range,,0,nan;20.0;0.0;0.0,raises:invalid_argument,
 destination,model=wgs84,0,10.0;20.0;nan;100000.0,raises:invalid_argument,
 destination,model=wgs84,0,nan;20.0;30.0;100000.0,raises:invalid_argument,
-destination,model=wgs84,0,10.0;20.0;30.0;nan,nan nan,
-destination,,0,10.0;20.0;30.0;nan,-90.0 nan,
-bearing_and_range,model=wgs84,0,inf;20.0;0.0;0.0,nan nan,
+destination,model=wgs84,0,10.0;20.0;30.0;nan,raises:invalid_argument,
+destination,,0,10.0;20.0;30.0;nan,raises:invalid_argument,
+bearing_and_range,model=wgs84,0,inf;20.0;0.0;0.0,raises:invalid_argument,
 bearing_and_range,model=wgs84,0,10.0;inf;0.0;0.0,raises:invalid_argument,
-bearing_and_range,model=wgs84,0,10.0;20.0;inf;0.0,nan nan,
+bearing_and_range,model=wgs84,0,10.0;20.0;inf;0.0,raises:invalid_argument,
 bearing_and_range,model=wgs84,0,10.0;20.0;0.0;inf,raises:invalid_argument,
 bearing_and_range,,0,inf;20.0;0.0;0.0,raises:invalid_argument,
 destination,model=wgs84,0,10.0;20.0;inf;100000.0,raises:invalid_argument,
-destination,model=wgs84,0,inf;20.0;30.0;100000.0,nan nan,
-destination,model=wgs84,0,10.0;20.0;30.0;inf,nan nan,
+destination,model=wgs84,0,inf;20.0;30.0;100000.0,raises:invalid_argument,
+destination,model=wgs84,0,10.0;20.0;30.0;inf,raises:invalid_argument,
 destination,,0,10.0;20.0;30.0;inf,raises:invalid_argument,
-bearing_and_range,model=wgs84,0,-inf;20.0;0.0;0.0,nan nan,
+bearing_and_range,model=wgs84,0,-inf;20.0;0.0;0.0,raises:invalid_argument,
 bearing_and_range,model=wgs84,0,10.0;-inf;0.0;0.0,raises:invalid_argument,
-bearing_and_range,model=wgs84,0,10.0;20.0;-inf;0.0,nan nan,
+bearing_and_range,model=wgs84,0,10.0;20.0;-inf;0.0,raises:invalid_argument,
 bearing_and_range,model=wgs84,0,10.0;20.0;0.0;-inf,raises:invalid_argument,
 bearing_and_range,,0,-inf;20.0;0.0;0.0,raises:invalid_argument,
 destination,model=wgs84,0,10.0;20.0;-inf;100000.0,raises:invalid_argument,
-destination,model=wgs84,0,-inf;20.0;30.0;100000.0,nan nan,
-destination,model=wgs84,0,10.0;20.0;30.0;-inf,nan nan,
+destination,model=wgs84,0,-inf;20.0;30.0;100000.0,raises:invalid_argument,
+destination,model=wgs84,0,10.0;20.0;30.0;-inf,raises:invalid_argument,
 destination,,0,10.0;20.0;30.0;-inf,raises:invalid_argument,
-bearing_and_range,model=wgs84,1,95.0;20.0;0.0;0.0,nan nan,nan nan
-destination,model=wgs84,1,95.0;20.0;30.0;100000.0,nan nan,nan nan
+bearing_and_range,model=wgs84,1,95.0;20.0;0.0;0.0,raises:invalid_argument,raises:invalid_argument
+destination,model=wgs84,1,95.0;20.0;30.0;100000.0,raises:invalid_argument,raises:invalid_argument
 destination,model=wgs84,1,0.0;0.0;0.0;0.0,0.0 0.0,0.0 0.0
 destination,model=wgs84,1,0.0;0.0;0.0;0.001,9.043694770503821e-09 0.0,9.043695200056272e-09 0.0
 destination,model=wgs84,1,0.0;0.0;0.0;1.0,9.04369477050382e-06 0.0,9.04369477050382e-06 0.0

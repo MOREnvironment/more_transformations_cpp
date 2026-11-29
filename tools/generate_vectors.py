@@ -36,6 +36,7 @@ from typing import Any, Callable
 import numpy as np
 
 DOMAIN_ERROR_PREFIXES = ("ecef_to_llh", "Latitude")  # messages of ValueErrors that mean "outside the domain"
+OVERFLOW_GUARD = "each coordinate at most"  # the ecef_to_llh overflow guard (nan or beyond 1e100 m): a wrong argument
 PERTURB_DRAWS = 4
 EXTRA_DRAWS = 12  # more random draws for a module whose results are differences of large numbers (see KINDS)
 PERTURB_ULPS = 2
@@ -90,7 +91,10 @@ def _evaluate(module: Any, case: Case, args: list[Any]) -> list[float] | str:
         return "raises:domain_error"
     except ValueError as err:
         # A point or latitude outside the domain of the function, not a wrong argument (design, section 4)
-        return "raises:domain_error" if str(err).startswith(DOMAIN_ERROR_PREFIXES) else "raises:invalid_argument"
+        message = str(err)
+        if message.startswith(DOMAIN_ERROR_PREFIXES) and OVERFLOW_GUARD not in message:
+            return "raises:domain_error"
+        return "raises:invalid_argument"
 
 
 def _round32(args: list[Any]) -> list[Any]:

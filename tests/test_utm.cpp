@@ -59,11 +59,7 @@ constexpr bool single() {
 }  // namespace
 
 TYPED_TEST(Utm, AgreeWithPython) {
-  // rows of from_llh with a longitude that is nan or infinite: 1.0.0 returned a value or another error, 1.0.1 refuses
-  const auto non_finite_longitude = [](const mt_test::Row& row) {
-    return row.function == "from_llh" && row.args.size() >= 2 && !row.args[1].empty() && !std::isfinite(row.args[1][0]);
-  };
-  mt_test::run_vectors<TypeParam>("utm", table<TypeParam>(), {}, non_finite_longitude);
+  mt_test::run_vectors<TypeParam>("utm", table<TypeParam>());
 }
 
 // Snyder (1987), Appendix A, Transverse Mercator (ellipsoid), forward equations, pp. 269-270: Clarke 1866, 40 30' N,
@@ -157,7 +153,7 @@ TYPED_TEST(Utm, ErrorsAndDistance) {
   EXPECT_THROW(utm::from_llh(S(60), S(10), Unit::deg, 0), std::invalid_argument);
   EXPECT_THROW(utm::from_llh(S(60), S(10), Unit::deg, 61), std::invalid_argument);
   EXPECT_THROW(utm::from_llh(S(60), std::numeric_limits<S>::quiet_NaN()), std::invalid_argument);
-  // Python 1.0.1: a non-finite longitude is refused with or without a zone, in degrees and in radians; a non-finite
+  // Python 1.0.0: a non-finite longitude is refused with or without a zone, in degrees and in radians; a non-finite
   // latitude is outside the domain
   const S nan = std::numeric_limits<S>::quiet_NaN(), inf = std::numeric_limits<S>::infinity();
   for (const S bad : {nan, inf, -inf}) {

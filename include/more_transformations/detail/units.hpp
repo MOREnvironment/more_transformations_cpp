@@ -43,7 +43,7 @@ S prime_vertical_radius(S mu) noexcept {
 }
 
 /// std::invalid_argument naming the argument for a nan or infinite value, and, if `latitude`, for a magnitude beyond 90
-/// degrees (pi / 2 radians, the binary64 number math.pi / 2): as Python 1.0.1. A decision, not a value: it is taken
+/// degrees (pi / 2 radians, the binary64 number math.pi / 2): as Python 1.0.0. A decision, not a value: it is taken
 /// in double from the exact input, whatever the scalar type, so float and double refuse the same numbers (a float
 /// latitude of pi / 2 radians is above the binary64 pi / 2 and is refused).
 template <class S>

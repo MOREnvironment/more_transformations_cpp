@@ -89,14 +89,7 @@ constexpr S eps() {
 }  // namespace
 
 TYPED_TEST(Ecef, AgreeWithPython) {
-  // rows of ecef_to_llh with a coordinate beyond 1e100 m or nan: 1.0.0 returned a value or another error, 1.0.1 refuses
-  const auto overflowing = [](const mt_test::Row& row) {
-    if (row.function != "ecef_to_llh" || row.args.size() < 3) return false;
-    for (int i = 0; i < 3; ++i)
-      if (!row.args[i].empty() && !(std::abs(row.args[i][0]) <= 1e100)) return true;
-    return false;
-  };
-  mt_test::run_vectors<TypeParam>("ecef", table<TypeParam>(), {}, overflowing);
+  mt_test::run_vectors<TypeParam>("ecef", table<TypeParam>());
 }
 
 TYPED_TEST(Ecef, EquatorAndPoleClosedForms) {
@@ -166,7 +159,7 @@ TYPED_TEST(Ecef, HeightDomainAndTolerance) {
   EXPECT_THROW(ecef::ecef_to_llh(std::numeric_limits<S>::quiet_NaN(), S(0), S(0)), std::invalid_argument);
 }
 
-// Python 1.0.1: a coordinate that is nan or larger than 1e100 m would overflow the squares of the iteration. In float
+// Python 1.0.0: a coordinate that is nan or larger than 1e100 m would overflow the squares of the iteration. In float
 // every finite number is inside the bound, so only an infinity or nan is refused; the decision is taken in double.
 TYPED_TEST(Ecef, RefusesACoordinateThatWouldOverflowTheIteration) {
   using S = TypeParam;

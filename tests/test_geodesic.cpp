@@ -61,14 +61,7 @@ TYPED_TEST_SUITE(Geodesic, mt_test::Scalars, mt_test::ScalarNames);
 }  // namespace
 
 TYPED_TEST(Geodesic, AgreeWithPython) {
-  // rows with a non-finite argument or a latitude beyond 90 degrees: Python 1.0.0 gave a value (or an error of another
-  // kind), release 1.0.1 refuses them in both models
-  const auto refused = [](const mt_test::Row& row) {
-    if (row.function == "bearing_and_range") return mt_test::non_finite_or_beyond_pole(row, 4, {0, 2}, std::is_same<TypeParam, float>::value);
-    if (row.function == "destination") return mt_test::non_finite_or_beyond_pole(row, 4, {0}, std::is_same<TypeParam, float>::value);
-    return false;
-  };
-  mt_test::run_vectors<TypeParam>("geodesic", table<TypeParam>(), {}, refused);
+  mt_test::run_vectors<TypeParam>("geodesic", table<TypeParam>());
 }
 
 TYPED_TEST(Geodesic, CoincidentPointsHaveBearingAndRangeZeroInBothModels) {
@@ -172,7 +165,7 @@ TYPED_TEST(Geodesic, NonPositiveRadiusAndNonFiniteAnglesThrow) {
   EXPECT_THROW(geodesic::bearing_and_range(nan, S(0), S(1), S(1), Model::wgs84), std::invalid_argument);
   EXPECT_THROW(geodesic::bearing_and_range(S(0), inf, S(1), S(1), Model::wgs84), std::invalid_argument);
   EXPECT_THROW(geodesic::destination(S(0), S(0), nan, S(1), Model::wgs84), std::invalid_argument);
-  EXPECT_THROW(geodesic::bearing_and_range(nan, S(0), S(1), S(1)), std::invalid_argument);  // the sphere refuses nan too (1.0.1)
+  EXPECT_THROW(geodesic::bearing_and_range(nan, S(0), S(1), S(1)), std::invalid_argument);  // the sphere refuses nan too
   EXPECT_THROW(geodesic::decimal_to_dms(nan), std::invalid_argument);
   EXPECT_THROW(geodesic::decimal_to_dm(inf), std::invalid_argument);
 }
@@ -198,7 +191,7 @@ TYPED_TEST(Geodesic, DegreeFormats) {
   EXPECT_NEAR(back.seconds, S(48), S(is_float<S>() ? 6e-3 : 1e-9));
 }
 
-// Python 1.0.1, both models: a latitude, longitude, bearing or distance that is nan or infinite, or a latitude beyond
+// Python 1.0.0, both models: a latitude, longitude, bearing or distance that is nan or infinite, or a latitude beyond
 // 90 degrees (pi / 2 radians), is refused, the poles are accepted.
 TYPED_TEST(Geodesic, RefuseNonFiniteInputAndALatitudeBeyondNinetyDegrees) {
   using S = TypeParam;

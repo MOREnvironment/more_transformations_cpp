@@ -306,10 +306,10 @@ pitch_heading_from_baseline,,0,1.0 1.0 1.0;0.0 0.0 1.0,0.0 0.7853981633974483,
 pitch_heading_from_baseline,,0,1.0 1.0 1.0;1.0 0.0 0.0,-1.5707963267948966 0.7853981633974483,
 pitch_heading_from_baseline,,1,-1.0 0.5 0.2;-2.0 1.0 0.0,0.1001674211615598 0.0020130950613461707,0.10016742265918284 0.0020130951217338655
 pitch_heading_from_baseline,,0,0.0 0.0 0.0;1.0 2.0 3.0,1.2490457723982544 -0.5639426413606289,
-pitch_heading_from_baseline,,0,1.0 2.0 3.0;0.0 1.0 0.0,raises:invalid_argument,
+pitch_heading_from_baseline,,1,1.0 2.0 3.0;0.0 1.0 0.0,raises:invalid_argument,raises:invalid_argument
 pitch_heading_from_baseline,,0,1.0 2.0 3.0;0.0 0.0 0.0,raises:invalid_argument,
-pitch_heading_from_baseline,,0,1.0 2.0 3.0;0.0 3.0 0.0,raises:invalid_argument,
-pitch_heading_from_baseline,,0,1.0 2.0 3.0;1e-300 1.0 1e-300,-0.7853981633974483 -0.46364760900080615,
+pitch_heading_from_baseline,,1,1.0 2.0 3.0;0.0 3.0 0.0,raises:invalid_argument,raises:invalid_argument
+pitch_heading_from_baseline,,1,1.0 2.0 3.0;1e-300 1.0 1e-300,raises:invalid_argument,raises:invalid_argument
 pitch_heading_from_baseline,,0,0.0 0.0 0.0;0.0 0.0 1.0,1.5707963267948966 0.0,
 pitch_heading_from_baseline,,0,nan 0.0 0.0;1.0 0.0 0.0,0.0 nan,
 pitch_heading_from_baseline,,1,1.0 1.0 1.0 1.0;1.0 1.0 1.0,raises:invalid_argument,raises:invalid_argument

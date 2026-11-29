@@ -75,11 +75,7 @@ constexpr double pick(double single, double dbl) {
 }  // namespace
 
 TYPED_TEST(Magnetic, AgreeWithPython) {
-  // rows with a non-finite position or height or a latitude beyond 90 degrees: Python 1.0.0 gave a value, 1.0.1 refuses
-  const auto refused = [](const mt_test::Row& row) {
-    return (row.function == "declination" || row.function == "field_ned") && mt_test::non_finite_or_beyond_pole(row, 3, {0}, std::is_same<TypeParam, float>::value);
-  };
-  mt_test::run_vectors<TypeParam>("magnetic", table<TypeParam>(), {}, refused);
+  mt_test::run_vectors<TypeParam>("magnetic", table<TypeParam>());
 }
 
 TEST(MagneticTables, EqualTheCoefficientFilesBitForBit) {
@@ -286,7 +282,7 @@ TEST(MagneticData, ThreadsReadTheFileOnce) {
   for (double r : results) EXPECT_EQ(r, results[0]);
 }
 
-// Python 1.0.1: field_ned and declination refuse a nan or infinite lat, lon or h and a latitude beyond 90 degrees (pi / 2
+// Python 1.0.0: field_ned and declination refuse a nan or infinite lat, lon or h and a latitude beyond 90 degrees (pi / 2
 // radians); the poles are accepted.
 TYPED_TEST(Magnetic, RefuseNonFiniteInputAndALatitudeBeyondNinetyDegrees) {
   using S = TypeParam;

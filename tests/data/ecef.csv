@@ -157,10 +157,10 @@ ecef_to_llh,,1,6178137.0;0.0;0.0,raises:domain_error,raises:domain_error
 ecef_to_llh,,1,3000000.0;3000000.0;3000000.0,raises:domain_error,raises:domain_error
 ecef_to_llh,,1,3000000.0;-3000000.0;-3000000.0,raises:domain_error,raises:domain_error
 ecef_to_llh,,1,100000.0;100000.0;6300000.0,88.72273042441289 45.0 -55175.928291437216,88.72273042441289 45.0 -55175.928291437216
-ecef_to_llh,,0,nan;0.0;0.0,raises:domain_error,
-ecef_to_llh,,0,0.0;nan;1.0,raises:domain_error,
-ecef_to_llh,,0,inf;0.0;0.0,0.0 0.0 inf,
-ecef_to_llh,,0,1.0;2.0;-inf,-90.0 63.43494882292201 inf,
+ecef_to_llh,,0,nan;0.0;0.0,raises:invalid_argument,
+ecef_to_llh,,0,0.0;nan;1.0,raises:invalid_argument,
+ecef_to_llh,,0,inf;0.0;0.0,raises:invalid_argument,
+ecef_to_llh,,0,1.0;2.0;-inf,raises:invalid_argument,
 ecef_to_llh,,0,3.624759588694019e-10;1.3193045966556251e-10;-6256752.314245179,-90.0 19.999999999999996 -100000.0,
 ecef_to_llh,,0,3.624759588406321e-10;1.3193045965509118e-10;-6256752.313745179,-90.0 20.0 -100000.00050000008,
 ecef_to_llh,,0,3.624759587543227e-10;1.319304596236771e-10;-6256752.312245179,raises:domain_error,

@@ -53,11 +53,7 @@ constexpr S eps() {
 }  // namespace
 
 TYPED_TEST(LinAlg, AgreeWithPython) {
-  // the committed row with rcond = -1 is a Python 1.0.0 value; since 1.0.1 a negative rcond is refused
-  const auto negative_rcond = [](const mt_test::Row& row) {
-    return row.function == "safe_inverse" && row.options.count("rcond") && std::strtod(row.options.at("rcond").c_str(), nullptr) < 0.0;
-  };
-  mt_test::run_vectors<TypeParam>("linalg", table<TypeParam>(), {}, negative_rcond);
+  mt_test::run_vectors<TypeParam>("linalg", table<TypeParam>());
 }
 
 TYPED_TEST(LinAlg, SymmetrizeIsTheMeanWithTheTranspose) {

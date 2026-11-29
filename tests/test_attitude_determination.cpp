@@ -69,13 +69,7 @@ constexpr S eps() {
 }  // namespace
 
 TYPED_TEST(Attitude, AgreeWithPython) {
-  // the committed row with a baseline of 1e-300 along x and z is a Python 1.0.0 value; since 1.0.1 it is refused
-  const auto along_y = [](const mt_test::Row& row) {
-    if (row.function != "pitch_heading_from_baseline" || row.args.size() < 2 || row.args[1].size() != 3) return false;
-    const auto& b = row.args[1];
-    return std::hypot(b[0], b[2]) <= 16.0 * std::numeric_limits<double>::epsilon() * std::sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
-  };
-  mt_test::run_vectors<TypeParam>("attitude_determination", table<TypeParam>(), {}, along_y);
+  mt_test::run_vectors<TypeParam>("attitude_determination", table<TypeParam>());
 }
 
 TYPED_TEST(Attitude, StaticRollPitchYawRoundTrip) {
