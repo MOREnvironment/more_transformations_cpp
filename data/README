@@ -18,7 +18,7 @@ File format: one header line (epoch, model name, release date); one line per deg
 with g, h (nT) and their annual changes (nT/yr); two terminator lines of nines. The WMM files hold
 degrees 1 to 12 (one decimal), the WMMHR file degrees 1 to 133 (four decimals).
 
-SHA-256 of the files (the same bytes as the Python library 1.0.0):
+SHA-256 of the files (the same bytes as the Python libraries 1.0.0 to 1.1.1):
   f9ec3632ebc06c7116861235ce005a4a4f2bb452e97fe914dcea5a0377a2db33  WMM2010.COF
   8f801e9ee4fcf8903daff9ebfbe6de3c9b746d4f7aa1ae1d76be07e352845ece  WMM2015v2.COF
   e65453b7d2ed34ae30f6f7361aaec403e103c2abf59ee46393bd4c4f880c4fa8  WMM2020.COF
@@ -65,7 +65,7 @@ every 0.25 degrees; the undulation in metres above the WGS-84 ellipsoid, given t
 
 Storage: the undulation in centimetres (rounded, so a value is reproduced to 5 mm), as little-endian int16, the rows
 from south to north (latitude -90 to 90), the columns from 0 to 360 degrees of longitude, row-major, 721 x 1441
-values, no header. The Python library 1.0.0 stores the same values as second differences in a compressed NumPy
+values, no header. The Python library (1.0.0 to 1.1.1) stores the same values as second differences in a compressed NumPy
 archive (``egm96_15.npz``, SHA-256 e99703d87417244ece4b4da2326671a6bdc082ceed5e2f943f35c3db1fda516f);
 `tools/generate_geoid_grid.py` restores the grid from it, writes this file, reads it back and checks that it holds
 exactly the values of the archive. The extremes of the grid are -106.99 m and 85.39 m.

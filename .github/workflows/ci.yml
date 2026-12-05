@@ -85,11 +85,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Regenerate the vectors from the Python release of the same major and minor version
+      - name: Regenerate the vectors from the Python release that this C++ release mirrors
+        env:
+          # The Python release whose public API this C++ release mirrors, as named in CHANGELOG.md. It is not always
+          # major.minor.0: C++ 1.1.0 mirrors Python 1.1.1 (unwrap_sequence exists from there; the 1.1.0 kernels have
+          # no C++ counterpart). Change it with the release, together with the test vectors in tests/data.
+          PYTHON_RELEASE: "1.1.1"
         run: |
           python -m venv /tmp/vectors
-          # the patch number counts releases of the C++ package alone (include/more_transformations/version.hpp)
-          /tmp/vectors/bin/pip install "more-transformations==$(sed -n 's/^project(more_transformations_cpp VERSION \([0-9]*\.[0-9]*\)\..*/\1/p' CMakeLists.txt).0"
+          /tmp/vectors/bin/pip install "more-transformations==${PYTHON_RELEASE}"
           /tmp/vectors/bin/python -I tools/generate_vectors.py --out /tmp/regenerated
           /tmp/vectors/bin/python -I tools/generate_utm_zones.py
           git diff --exit-code -- tests/data/utm_zones.csv  # exact binary32 inputs and integer zones

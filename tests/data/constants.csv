@@ -1,4 +1,4 @@
-# Constants of more_transformations.constants, from the Python library more_transformations 1.0.0.
+# Constants of more_transformations.constants, from the Python library more_transformations 1.1.1.
 # Written by tools/generate_vectors.py; do not edit.
 function,options,f32,args,result,result_f32
 DEG,,0,,0.017453292519943295,

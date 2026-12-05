@@ -72,6 +72,21 @@ TYPED_TEST(Attitude, AgreeWithPython) {
   mt_test::run_vectors<TypeParam>("attitude_determination", table<TypeParam>());
 }
 
+TYPED_TEST(Attitude, RollIsInTheHalfOpenRangeAtTheUpsideDownEdge) {
+  using S = TypeParam;
+  const S pi = more_transformations::detail::pi<S>();
+  // atan2(-0.0, -fz) with fz > 0 is -pi: the roll is wrapped into (-pi, pi], so it is +pi
+  for (const Vec3<S>& f : {Vec3<S>(S(0), S(0), S(9.81)), Vec3<S>(S(3), S(0), S(9.81)), Vec3<S>(S(1), S(1e-20), S(9.81)),
+                           Vec3<S>(S(0), S(0), S(0)), Vec3<S>(S(9.81), S(0), S(0))}) {
+    EXPECT_EQ(ad::roll_pitch_from_acc(f).phi, pi);
+    EXPECT_EQ(ad::roll_pitch_yaw_static(f).phi, pi);
+  }
+  EXPECT_EQ(ad::roll_pitch_from_acc(Vec3<S>(S(0), S(-0.0), S(9.81))).phi, pi);
+  EXPECT_EQ(ad::roll_pitch_from_acc(Vec3<S>(S(0), S(0), S(-9.81))).phi, S(0));  // right side up is unchanged
+  EXPECT_LT(ad::roll_pitch_from_acc(Vec3<S>(S(0), S(-1e-3), S(9.81))).phi, pi);
+  EXPECT_GT(ad::roll_pitch_from_acc(Vec3<S>(S(0), S(1e-3), S(9.81))).phi, -pi);
+}
+
 TYPED_TEST(Attitude, StaticRollPitchYawRoundTrip) {
   using S = TypeParam;
   const S tol = S(200) * eps<S>();

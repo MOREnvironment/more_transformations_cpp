@@ -21,6 +21,7 @@ mt_test::Table<S> table() {
       {"ssa", [](const A& a) { return out(angles::ssa(a.s(0), a.unit())); }},
       {"wrap_0_2pi", [](const A& a) { return out(angles::wrap_0_2pi(a.s(0), a.unit())); }},
       {"unwrap", [](const A& a) { return out(angles::unwrap(a.s(0), a.s(1), a.unit())); }},
+      {"unwrap_sequence", [](const A& a) { return out(angles::unwrap_sequence(a.x(0), a.unit())); }},
       {"circular_mean",
        [](const A& a) {
          return out(a.count() == 1 ? angles::circular_mean(a.x(0)) : angles::circular_mean(a.x(0), a.x(1)));
@@ -77,6 +78,61 @@ TYPED_TEST(Angles, SsaIncludesPiAndExcludesMinusPi) {
   EXPECT_EQ(angles::ssa(S(1e-17)), S(1e-17));
   EXPECT_TRUE(std::signbit(angles::ssa(S(-0.0))));
   EXPECT_TRUE(std::isnan(angles::ssa(std::numeric_limits<S>::infinity())));
+}
+
+TYPED_TEST(Angles, UnwrapSequenceRemovesJumpsAndKeepsTheFirstSample) {
+  using S = TypeParam;
+  using VX = Eigen::Matrix<S, Eigen::Dynamic, 1>;
+  const S pi = more_transformations::detail::pi<S>();
+  VX x(3);
+  x << S(170), S(-170), S(-160);
+  VX u = angles::unwrap_sequence(x, Unit::deg);
+  EXPECT_EQ(u(0), S(170));
+  EXPECT_EQ(u(1), S(190));
+  EXPECT_EQ(u(2), S(200));
+  // a long wrapped ramp becomes the ramp, and every step of the result is within half a turn
+  VX ramp(200), wrapped(200);
+  for (int k = 0; k < 200; ++k) {
+    ramp(k) = S(0.9) * S(k);
+    wrapped(k) = angles::ssa(ramp(k));
+  }
+  u = angles::unwrap_sequence(wrapped);
+  EXPECT_LT((u - ramp).cwiseAbs().maxCoeff(), S(2e-4));
+  for (int k = 1; k < 200; ++k) EXPECT_LE(std::abs(u(k) - u(k - 1)), pi);
+  // a one-sample and an empty sequence; a row vector is accepted; a matrix is refused
+  EXPECT_EQ(angles::unwrap_sequence(VX::Constant(1, S(4))).size(), 1);
+  EXPECT_EQ(angles::unwrap_sequence(VX::Constant(1, S(4)))(0), S(4));
+  EXPECT_EQ(angles::unwrap_sequence(VX(0)).size(), 0);
+  // the first sample is returned as it is, the sign of a zero too (Python keeps out[0] = x[0])
+  VX z(2);
+  z << S(-0.0), S(1);
+  EXPECT_TRUE(std::signbit(angles::unwrap_sequence(z)(0)));
+  EXPECT_TRUE(std::signbit(angles::unwrap_sequence(VX::Constant(1, S(-0.0)))(0)));
+  Eigen::Matrix<S, 1, Eigen::Dynamic> row(2);
+  row << S(170), S(-170);
+  EXPECT_EQ(angles::unwrap_sequence(row, Unit::deg)(1), S(190));
+  EXPECT_THROW(angles::unwrap_sequence(Eigen::Matrix<S, Eigen::Dynamic, Eigen::Dynamic>::Ones(2, 2).eval()),
+               std::invalid_argument);
+}
+
+TYPED_TEST(Angles, UnwrapSequenceStepOfMinusPiCountsAsPlusPi) {
+  using S = TypeParam;
+  using VX = Eigen::Matrix<S, Eigen::Dynamic, 1>;
+  const S pi = more_transformations::detail::pi<S>();
+  VX x(2);
+  x << S(0), -pi;  // numpy.unwrap keeps -pi; the package wrap (-pi, pi] makes the step +pi
+  EXPECT_EQ(angles::unwrap_sequence(x)(1), pi);
+  x << S(0), S(-180);
+  EXPECT_EQ(angles::unwrap_sequence(x, Unit::deg)(1), S(180));
+  x << S(0), pi;  // a step of +pi is kept
+  EXPECT_EQ(angles::unwrap_sequence(x)(1), pi);
+  // the sum of the corrections carries on after a nan step
+  VX y(3);
+  y << S(0), std::numeric_limits<S>::quiet_NaN(), S(1);
+  const VX v = angles::unwrap_sequence(y);
+  EXPECT_EQ(v(0), S(0));
+  EXPECT_TRUE(std::isnan(v(1)));
+  EXPECT_TRUE(std::isnan(v(2)));
 }
 
 TYPED_TEST(Angles, WrapNeverReturnsThePeriod) {

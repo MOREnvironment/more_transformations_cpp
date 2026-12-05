@@ -8,6 +8,10 @@
 //   angle already in range is returned unchanged and x is not rounded before the reduction.
 // - wrap_0_2pi: fmod(x, T) plus T for a negative remainder, never T itself.
 // - unwrap: previous + ssa(x - previous).
+// - unwrap_sequence: the cumulative unwrap of a whole sequence, the structure of numpy.unwrap: each step
+//   dx[k] = x[k] - x[k-1] gets the correction ssa(dx[k]) - dx[k] when |dx[k]| is at least half a turn and 0 below it;
+//   the corrections are summed from the first step on and added to x[k]. With the package wrap a step of exactly -pi
+//   counts as +pi (numpy.unwrap keeps -pi).
 // - circular_mean: atan2(sum w sin a, sum w cos a), the direction of the resultant of the unit vectors
 //   (cos a, sin a) (Mardia and Jupp 2000, ch. 2).
 // - course_of, bearing_and_range: atan2(e, n), the angle from the north axis (Fossen 2011, Definition 2.4, p. 39).
@@ -166,6 +170,37 @@ S wrap_0_2pi(S x, Unit unit = Unit::rad) noexcept {
 template <class S>
 S unwrap(S x, S previous, Unit unit = Unit::rad) noexcept {
   return previous + ssa(x - previous, unit);
+}
+
+/// Continuous angle sequence: x without jumps of a full turn, the array form of unwrap (Python
+/// angles.unwrap_sequence). Every output is x[k] plus a multiple of the turn, the first sample is unchanged and no
+/// step of the result is larger than half a turn in size. Each step dx[k] = x[k] - x[k-1] is corrected by
+/// ssa(dx[k]) - dx[k] when |dx[k]| is at least half a turn (pi or 180) and by 0 below it; the corrections are summed
+/// from the first step on and added to x[k] (the structure of numpy.unwrap). The step is wrapped with ssa of this
+/// library, so the correction is a multiple of the turn stored in S and a step of exactly -pi counts as +pi
+/// (numpy.unwrap keeps -pi); a step of +pi is kept. A nan step makes every later sample nan. An empty x gives an
+/// empty result. In float the corrections are summed one by one in float, so the error grows with the length (about
+/// 1e-6 relative at 100 samples, 1e-4 at 1e4); double matches Python bit for bit.
+template <class D>
+Eigen::Matrix<typename D::Scalar, Eigen::Dynamic, 1> unwrap_sequence(const Eigen::MatrixBase<D>& x,
+                                                                      Unit unit = Unit::rad) {
+  using S = typename D::Scalar;
+  more_transformations::detail::check_scalar<S>();
+  static_assert(D::RowsAtCompileTime == 1 || D::ColsAtCompileTime == 1 || D::RowsAtCompileTime == Eigen::Dynamic ||
+                    D::ColsAtCompileTime == Eigen::Dynamic,
+                "x must be a vector");
+  if (x.rows() != 1 && x.cols() != 1 && x.size() != 0) throw std::invalid_argument("x must be a vector");
+  const S half_turn = unit == Unit::rad ? more_transformations::detail::pi<S>() : S(180);
+  Eigen::Matrix<S, Eigen::Dynamic, 1> out(x.size());
+  S shift = S(0);
+  for (Eigen::Index k = 0; k < x.size(); ++k) {
+    if (k > 0) {
+      const S dx = x(k) - x(k - 1);
+      if (!(std::abs(dx) < half_turn)) shift += ssa(dx, unit) - dx;  // nan: not below half a turn, so the sum is nan
+    }
+    out(k) = k > 0 ? x(k) + shift : x(k);  // the first sample unchanged, its sign of zero too
+  }
+  return out;
 }
 
 /// Circular weighted mean of angles [rad], in (-pi, pi] (Mardia and Jupp 2000, ch. 2).

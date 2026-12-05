@@ -6,7 +6,7 @@ input, so that float and double refuse the same points as Python. The points are
 bound (h = -1e5 m, with +-3 m around it, where a binary32 evaluation of the bound would decide wrongly) and are
 rounded to binary32; Python is then called at exactly those numbers (every float is exactly a double).
 
-    python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.0.0
+    python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.1.1
     /tmp/vectors/bin/python -I tools/generate_ecef_refusals.py
 
 Format: comment lines start with ``#``; then ``x,y,z,refused`` with the numbers written by ``repr`` and ``refused``

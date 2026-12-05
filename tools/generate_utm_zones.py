@@ -6,7 +6,7 @@ that float and double decide as Python does. The points are the binary32 neighbo
 every interior zone boundary (-174, -168, ..., 174 degrees) and of the latitude limits, in degrees and in radians;
 Python is called at exactly those numbers (every float is exactly a double).
 
-    python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.0.0
+    python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.1.1
     /tmp/vectors/bin/python -I tools/generate_utm_zones.py
 
 Format: comment lines start with ``#``; then ``lat,lon,unit,zone`` with the numbers written by ``repr``; ``zone`` is

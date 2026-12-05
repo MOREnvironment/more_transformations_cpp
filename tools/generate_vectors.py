@@ -4,7 +4,7 @@
 The C++ tests compare every function with the Python function of the same name on these vectors. Install the
 Python library from a release, never from a path, a checkout or an editable install:
 
-    python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.0.0
+    python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.1.1
     /tmp/vectors/bin/python -I tools/generate_vectors.py            # all modules, into tests/data
     /tmp/vectors/bin/python -I tools/generate_vectors.py angles     # one module
 
@@ -256,6 +256,22 @@ def cases_angles(mt: Any) -> list[Case]:
     c.append(Case("unwrap", [PI, -PI]))
     for _ in range(8):
         c.append(Case("unwrap", [rng.uniform(-PI, PI), rng.uniform(-30, 30)]))
+    # its own generator for the arguments: the rows below do not move the other angle functions' arguments; the f32
+    # flags are drawn from the module's one generator in write(), so inserted rows do change later rows' flags
+    seq = _rng(11)
+    # unwrap_sequence (Python 1.1.1): steps beyond half a turn, an exact -pi (counts as +pi) and +pi (kept) step, a nan
+    for x in ([0.5], [0.0, -PI], [0.0, PI], [PI, -PI, PI], [0.0, 1.0, -3.0, 2.5, -2.9], [0.0, np.nan, 1.0],
+               [-PI, 0.0, -PI, 0.0], [0.1, 0.1 + PI - 1e-9, 0.1 + 2 * PI - 2e-9]):
+        c.append(Case("unwrap_sequence", [np.array(x)]))
+    for x in ([0.0, -180.0], [0.0, 180.0], [170.0, -170.0, -160.0, 170.0, 10.0, -170.0], [0.0, 90.0, 180.0, -90.0, 0.0],
+              [-180.0, 180.0, -180.0], [10.0, 350.0, 10.0, 350.0]):
+        c.append(Case("unwrap_sequence", [np.array(x)], {"unit": "deg"}))
+    for n in (2, 5, 20, 100):  # wrapped angles drawn uniformly: most steps are corrected
+        c.append(Case("unwrap_sequence", [seq.uniform(-PI, PI, n)]))
+        c.append(Case("unwrap_sequence", [seq.uniform(-180.0, 180.0, n)], {"unit": "deg"}))
+    for n in (30, 100):  # a slowly turning heading, wrapped: the output is the continuous heading
+        turn = np.cumsum(seq.uniform(-0.9, 1.1, n))
+        c.append(Case("unwrap_sequence", [np.array([float(mt.angles.ssa(t)) for t in turn])]))
     one = lambda x: mt.angles.circular_mean(x)  # noqa: E731 - the unweighted overload
     for x in ([PI - 0.1, -PI + 0.1], [0.0, PI], [0.3], [1.0, 2.0, 3.0]):
         c.append(Case("circular_mean", [x], call=one))
@@ -859,10 +875,16 @@ def cases_attitude_determination(mt: Any) -> list[Case]:
     # roll_pitch_from_acc, with and without a bias
     specials = [[0.0, 0.0, -9.81], [0.0, 0.0, 9.81], [9.81, 0.0, 0.0], [0.0, 9.81, 0.0], [1.0, 1.0, -1.0], [0.0, 0.0, 0.0],
                 [1e-12, -1e-12, -1e-12], [0.0, -0.0, -1.0], [-0.0, 0.0, -1.0], [np.nan, 0.0, -1.0], [np.inf, 0.0, -1.0]]
+    # roll at -pi before the 1.1.1 fix (atan2(-fy, -fz) with fy >= 0 tiny and fz > 0): now pi; after the random rows
     fs = specials + [list(rng.uniform(-12, 12, 3)) for _ in range(12)]
     for f in fs:
         c.append(Case("roll_pitch_from_acc", [np.array(f)]))
         b = rng.uniform(-0.3, 0.3, 3)
+        c.append(Case("roll_pitch_from_acc", [np.array(f), b], call=lambda f, b: ad.roll_pitch_from_acc(f, b_acc=b)))
+    edge_rng = _rng(12)  # its own generator for the arguments (the f32 flags of later rows still move, see above)
+    for f in ([3.0, 0.0, 9.81], [1.0, 1e-20, 9.81], [1.0, -1e-20, 9.81], [0.0, 0.0, np.inf]):
+        c.append(Case("roll_pitch_from_acc", [np.array(f)]))
+        b = edge_rng.uniform(-0.3, 0.3, 3)
         c.append(Case("roll_pitch_from_acc", [np.array(f), b], call=lambda f, b: ad.roll_pitch_from_acc(f, b_acc=b)))
     c.append(Case("roll_pitch_from_acc", [np.ones(4)]))
     c.append(Case("roll_pitch_from_acc", [np.ones(2)]))
@@ -884,6 +906,7 @@ def cases_attitude_determination(mt: Any) -> list[Case]:
     c.append(Case("roll_pitch_yaw_static", [np.array([0.0, 0.0, -9.81]), np.zeros(3)]))
     for decl in (float("nan"), float("inf"), float("-inf")):
         c.append(Case("roll_pitch_yaw_static", [np.array([0.0, 0.0, -9.81]), np.array([1.0, 0.0, 0.5])], {"declination": decl}))
+    c.append(Case("roll_pitch_yaw_static", [np.array([0.0, 0.0, 9.81]), np.array([1.0, 0.0, 0.5])]))  # roll pi, not -pi
     c.append(Case("roll_pitch_yaw_static", [np.ones(3), np.ones(4)]))
     c.append(Case("roll_pitch_yaw_static", [np.ones(3), np.ones(2)]))
     c.append(Case("roll_pitch_yaw_static", [np.ones(4), np.ones(3)]))

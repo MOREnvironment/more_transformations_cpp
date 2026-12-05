@@ -8,7 +8,7 @@
 // - pitch_heading_from_baseline: pitch and heading of a two-antenna baseline.
 //
 // Equations:
-// - Roll and pitch at rest from the specific force f = f_imu - b_acc: phi = atan2(-f_y, -f_z),
+// - Roll and pitch at rest from the specific force f = f_imu - b_acc: phi = atan2(-f_y, -f_z) wrapped into (-pi, pi],
 //   theta = atan2(f_x, sqrt(f_y^2 + f_z^2)) (Fossen 2011, eqs. 11.266-11.269, p. 337, where the measured acceleration
 //   is a = -f).
 // - Yaw from the tilt-compensated magnetometer [m_x, m_y, m_z] = R_y(theta) R_x(phi) m_imu (the principal rotations of
@@ -94,7 +94,8 @@ namespace detail {
 
 template <class S>
 RollPitch<S> roll_pitch(const Vec3<S>& f) {
-  return {std::atan2(-f(1), -f(2)),                                // Fossen 2011, eq. 11.268, p. 337
+  // The roll is wrapped into (-pi, pi]: atan2(-0.0, -fz) with fz > 0 is -pi (Python 1.1.1 fixed the same edge)
+  return {angles::ssa(std::atan2(-f(1), -f(2))),                   // Fossen 2011, eq. 11.268, p. 337
           std::atan2(f(0), std::sqrt(f(1) * f(1) + f(2) * f(2)))};  // eq. 11.269
 }
 
@@ -214,7 +215,7 @@ MarkerPose<typename D1::Scalar> pose_from_markers(const Eigen::MatrixBase<D1>& y
   return out;
 }
 
-/// Static roll and pitch from the 3-axis specific force f in BODY: phi = atan2(-f_y, -f_z),
+/// Static roll and pitch from the 3-axis specific force f in BODY: phi = atan2(-f_y, -f_z) wrapped into (-pi, pi],
 /// theta = atan2(f_x, sqrt(f_y^2 + f_z^2)) (Fossen 2011, eqs. 11.266-11.269, p. 337, with a = -f).
 template <class D>
 RollPitch<typename D::Scalar> roll_pitch_from_acc(const Eigen::MatrixBase<D>& f) {

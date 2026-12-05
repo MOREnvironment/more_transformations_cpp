@@ -1,4 +1,4 @@
-# Test vectors of more_transformations.euler, from the Python library more_transformations 1.0.0.
+# Test vectors of more_transformations.euler, from the Python library more_transformations 1.1.1.
 # Written by tools/generate_vectors.py; do not edit.
 function,options,f32,args,result,result_f32
 R_bn,,1,0.0;0.0;1.5707963267948966,6.123233995736766e-17 -1.0 0.0 1.0 6.123233995736766e-17 0.0 -0.0 0.0 1.0,-4.371139000186241e-08 -0.999999999999999 0.0 0.999999999999999 -4.371139000186241e-08 0.0 -0.0 0.0 1.0
