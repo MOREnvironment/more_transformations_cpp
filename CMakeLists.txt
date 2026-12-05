@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(more_transformations_cpp VERSION 1.0.0 LANGUAGES CXX)
+project(more_transformations_cpp VERSION 1.0.1 LANGUAGES CXX)
 
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)
@@ -45,6 +45,13 @@ install(FILES
   ${CMAKE_CURRENT_BINARY_DIR}/more_transformations_cppConfig.cmake
   ${CMAKE_CURRENT_BINARY_DIR}/more_transformations_cppConfigVersion.cmake
   DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/cmake)
+
+# pkg-config file. Relocatable: the prefix is found from the location of the file (share/pkgconfig of the prefix),
+# so a moved or overlaid prefix still works. The variable data_dir names the installed data directory.
+file(RELATIVE_PATH MORE_TRANSFORMATIONS_PC_PREFIX_REL "/${CMAKE_INSTALL_DATADIR}/pkgconfig" "/")
+string(REGEX REPLACE "/$" "" MORE_TRANSFORMATIONS_PC_PREFIX_REL "${MORE_TRANSFORMATIONS_PC_PREFIX_REL}")
+configure_file(cmake/more_transformations_cpp.pc.in ${CMAKE_CURRENT_BINARY_DIR}/more_transformations_cpp.pc @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/more_transformations_cpp.pc DESTINATION ${CMAKE_INSTALL_DATADIR}/pkgconfig)
 
 if(MORE_TRANSFORMATIONS_BUILD_TESTS)
   include(CTest)

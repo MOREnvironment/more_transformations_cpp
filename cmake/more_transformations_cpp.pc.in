@@ -1,0 +1,9 @@
+prefix=${pcfiledir}/@MORE_TRANSFORMATIONS_PC_PREFIX_REL@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+data_dir=${prefix}/@MORE_TRANSFORMATIONS_DATA_INSTALL_DIR@
+
+Name: more_transformations_cpp
+Description: Header-only C++17 library of marine navigation transformations
+Version: @PROJECT_VERSION@
+Requires: eigen3 >= 3.4
+Cflags: -I${includedir}

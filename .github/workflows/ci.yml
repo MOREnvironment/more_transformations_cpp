@@ -52,6 +52,12 @@ jobs:
           cmake -S consumer -B consumer/build -DCMAKE_PREFIX_PATH="$PWD/prefix"
           cmake --build consumer/build
           ./consumer/build/consumer
+      - name: Build a consumer with pkg-config
+        run: |
+          export PKG_CONFIG_PATH="$PWD/prefix/share/pkgconfig"
+          pkg-config --modversion --cflags more_transformations_cpp
+          g++ -std=c++17 -Wall -Wextra -Werror $(pkg-config --cflags more_transformations_cpp) consumer/main.cpp -o consumer/pc_consumer
+          ./consumer/pc_consumer
 
   clang:
     name: Ubuntu 24.04, clang (strict warnings, float and double)

@@ -60,7 +60,7 @@ The version of `more_transformations_cpp` is the version of the Python library i
 ### CMake install
 
 ```bash
-git clone --branch v1.0.0 https://github.com/MOREnvironment/more_transformations_cpp.git
+git clone --branch v1.0.1 https://github.com/MOREnvironment/more_transformations_cpp.git
 cmake -S more_transformations_cpp -B build -DCMAKE_BUILD_TYPE=Release -DMORE_TRANSFORMATIONS_BUILD_TESTS=OFF
 cmake --install build --prefix /usr/local
 ```
@@ -72,6 +72,17 @@ find_package(more_transformations_cpp 1 REQUIRED)
 target_link_libraries(my_target PRIVATE more_transformations::more_transformations)
 ```
 
+### pkg-config
+
+The install also writes `share/pkgconfig/more_transformations_cpp.pc`, which requires `eigen3` 3.4 or newer:
+
+```bash
+PKG_CONFIG_PATH=/usr/local/share/pkgconfig pkg-config --modversion --cflags more_transformations_cpp
+g++ -std=c++17 $(pkg-config --cflags more_transformations_cpp) main.cpp -o main
+```
+
+Functions that read data files (magnetic field, geoid) find the installed directory through the variable `data_dir`: compile with `"-DMORE_TRANSFORMATIONS_DATA_DIR=\"$(pkg-config --variable=data_dir more_transformations_cpp)\""`, or set the environment variable `MORE_TRANSFORMATIONS_DATA` at run time.
+
 ### CMake FetchContent
 
 ```cmake
@@ -79,7 +90,7 @@ include(FetchContent)
 set(MORE_TRANSFORMATIONS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(more_transformations_cpp
   GIT_REPOSITORY https://github.com/MOREnvironment/more_transformations_cpp.git
-  GIT_TAG        v1.0.0)
+  GIT_TAG        v1.0.1)
 FetchContent_MakeAvailable(more_transformations_cpp)
 
 target_link_libraries(my_target PRIVATE more_transformations::more_transformations)
