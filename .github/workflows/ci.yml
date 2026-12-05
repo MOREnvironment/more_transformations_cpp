@@ -85,10 +85,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Regenerate the vectors from the release of the same version
+      - name: Regenerate the vectors from the Python release of the same major and minor version
         run: |
           python -m venv /tmp/vectors
-          /tmp/vectors/bin/pip install "more-transformations==$(sed -n 's/^project(more_transformations_cpp VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          # the patch number counts releases of the C++ package alone (include/more_transformations/version.hpp)
+          /tmp/vectors/bin/pip install "more-transformations==$(sed -n 's/^project(more_transformations_cpp VERSION \([0-9]*\.[0-9]*\)\..*/\1/p' CMakeLists.txt).0"
           /tmp/vectors/bin/python -I tools/generate_vectors.py --out /tmp/regenerated
           /tmp/vectors/bin/python -I tools/generate_utm_zones.py
           git diff --exit-code -- tests/data/utm_zones.csv  # exact binary32 inputs and integer zones
