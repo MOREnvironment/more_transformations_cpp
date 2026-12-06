@@ -1,5 +1,6 @@
 #include <cmath>
 #include <limits>
+#include <random>
 
 #include <gtest/gtest.h>
 
@@ -142,6 +143,152 @@ TYPED_TEST(Angles, WrapNeverReturnsThePeriod) {
   EXPECT_EQ(angles::wrap_0_2pi(S(-90), Unit::deg), S(270));
   EXPECT_FALSE(std::signbit(angles::wrap_0_2pi(S(-0.0))));
   EXPECT_TRUE(std::isnan(angles::wrap_0_2pi(std::numeric_limits<S>::quiet_NaN())));
+}
+
+// The reduction by the true 2 pi (Cody and Waite 1980). Each value is the exact x - 2 pi k rounded to the nearest number
+// of the type, computed with 200-bit arithmetic (mpmath); a reduction by the number 2 pi of the type alone differs at
+// every row. The double rows are those of the Python 1.1.2 tests (_SSA_EXACT, _WRAP_EXACT).
+struct Exact {
+  double x, want;
+};
+
+TEST(AnglesTrueTwoPi, SsaDoubleIsTheNearestNumberOfTheExactReduction) {
+  const Exact rows[] = {
+      {3.529911371762259, -2.7532739354173277},  // 0.55 ulp off with the reduction by fl(2 pi) alone
+      {7.0, 0.7168146928204135},
+      {-7.0, -0.7168146928204135},
+      {6.283185307179586, -2.4492935982947064e-16},  // fl(2 pi) is below 2 pi: 0 with fl(2 pi) alone
+      {-6.283185307179586, 2.4492935982947064e-16},
+      {6.283185307179587, 6.432490598706546e-16},
+      {-6.283185307179587, -6.432490598706546e-16},
+      {12.566370614459172, 9.999951841531744e-11},
+      {-9.42477796076938, -3.1415926535897927},
+      {9.42477796076938, 3.1415926535897927},
+      {4.71238898038469, -1.5707963267948968},
+      {3.1415926535898, -3.1415926535897865},
+      {1000.0, 0.9735361584457501},
+      {-123456.789, 1.5191007716903777},
+      {500000000.0, -2.8528949418391005},
+      // near k 2 pi with k above 3e7: the second part of the low period needs its own two-sum
+      {660701904.4283442, -1.1407718289762035e-14},
+      {-472500618.1968184, -8.84673839361998e-15},
+      {200617928.54001492, 8.356487156563457e-10},
+      {330350952.2141721, -5.7038591448810174e-15},
+      {-802471714.1600597, -3.3425948626253826e-09},
+  };
+  for (const Exact& r : rows) EXPECT_EQ(angles::ssa(r.x), r.want) << "x = " << r.x;
+  // the sign of zero: kept in range, and -0 for an exact multiple of fl(2 pi) beyond 2^27 periods (as in 1.1.0)
+  EXPECT_TRUE(std::signbit(angles::ssa(-0.0)));
+  EXPECT_TRUE(std::signbit(angles::ssa(-134217728.0 * 6.283185307179586)));
+}
+
+TEST(AnglesTrueTwoPi, WrapDoubleIsTheNearestNumberOfTheExactReduction) {
+  const Exact rows[] = {
+      {3.529911371762259, 3.529911371762259},
+      {7.0, 0.7168146928204135},
+      {-7.0, 5.566370614359173},
+      {6.283185307179586, 6.283185307179586},  // fl(2 pi) < 2 pi is in [0, 2 pi)
+      {-6.283185307179586, 2.4492935982947064e-16},
+      {6.283185307179587, 6.432490598706546e-16},
+      {-6.283185307179587, 6.283185307179586},
+      {12.566370614459172, 9.999951841531744e-11},
+      {-9.42477796076938, 3.1415926535897936},
+      {9.42477796076938, 3.1415926535897927},
+      {1000.0, 0.9735361584457501},
+      {-123456.789, 1.5191007716903777},
+      {500000000.0, 3.4302903653404857},
+      {-3.141592653589793, 3.1415926535897936},
+      {-1e-20, 0.0},  // nearer 2 pi (= 0) than fl(2 pi)
+  };
+  for (const Exact& r : rows) EXPECT_EQ(angles::wrap_0_2pi(r.x), r.want) << "x = " << r.x;
+}
+
+TEST(AnglesTrueTwoPi, SsaDoubleEdgeAtMinusPi) {
+  const double pi = more_transformations::detail::pi<double>();
+  // an exact result that rounds to -fl(pi): the point of the range nearest it on the circle
+  EXPECT_EQ(angles::ssa(std::nextafter(pi, 9.0)), -3.1415926535897927);
+  EXPECT_EQ(angles::ssa(std::nextafter(-pi, -9.0)), 3.141592653589793);
+  EXPECT_EQ(angles::ssa(-pi), pi);
+  EXPECT_EQ(angles::wrap_0_2pi(2.0 * pi), 2.0 * pi);
+}
+
+struct ExactF {
+  float x, ssa, wrap;
+};
+
+// float: x - 2 pi k to the nearest binary32 (200-bit values; the range of ssa holds the numbers above -fl32(pi) up to
+// fl32(pi), as ssa(+-fl32(pi)) = fl32(pi) is the half turn; the range of wrap_0_2pi ends at 6.283185 (fl32(2 pi) is
+// above 2 pi, so out), and an exact value nearer 2 pi than that is 0)
+TEST(AnglesTrueTwoPi, FloatIsTheNearestNumberOfTheExactReduction) {
+  const ExactF rows[] = {
+      {3.5f, -2.78318524f, 3.5f},
+      {7.0f, 0.716814697f, 0.716814697f},
+      {-7.0f, -0.716814697f, 5.56637049f},
+      {6.28318548f, 1.74845553e-07f, 1.74845553e-07f},  // fl32(2 pi) is above 2 pi
+      {-6.28318548f, -1.74845553e-07f, 6.28318501f},
+      {6.28318596f, 6.5168274e-07f, 6.5168274e-07f},
+      {-6.28318596f, -6.5168274e-07f, 6.28318453f},
+      {1000.0f, 0.973536134f, 0.973536134f},
+      {-1000.0f, -0.973536134f, 5.30964899f},
+      {4000.0f, -2.38904071f, 3.89414454f},
+      {-25000.0f, 0.794337273f, 0.794337273f},
+      {25000.0f, -0.794337273f, 5.48884821f},
+      {10.0f, -2.56637073f, 3.71681476f},
+      {9.42477798f, 3.14159274f, 3.14159274f},
+      {4.71238899f, -1.57079637f, 4.71238899f},
+      {3.14159298f, -3.14159226f, 3.14159298f},
+      {-3.14159298f, 3.14159226f, 3.14159226f},
+      {12.566371f, 3.49691106e-07f, 3.49691106e-07f},
+      {100.5f, -0.0309649147f, 6.25222063f},
+      {-100.5f, 0.0309649147f, 0.0309649147f},
+      {-1e-20f, -1e-20f, 0.0f},
+      {6.28318501f, -3.01991605e-07f, 6.28318501f},
+      {-6.76963e-08f, -6.76963e-08f, 0.0f},  // 2 pi - 6.8e-8 is nearer 2 pi (= 0) than 6.283185
+      {3.1415925f, 3.1415925f, 3.1415925f},
+  };
+  for (const ExactF& r : rows) {
+    EXPECT_EQ(angles::ssa(r.x), r.ssa) << "x = " << r.x;
+    EXPECT_EQ(angles::wrap_0_2pi(r.x), r.wrap) << "x = " << r.x;
+  }
+  const float pi = more_transformations::detail::pi<float>();
+  EXPECT_EQ(angles::ssa(pi), pi);
+  EXPECT_EQ(angles::ssa(-pi), pi);
+}
+
+TYPED_TEST(Angles, AnAngleInRangeIsReturnedUnchanged) {
+  using S = TypeParam;
+  const S pi = more_transformations::detail::pi<S>();
+  std::mt19937_64 gen(21);
+  std::uniform_real_distribution<double> in_pi(-3.1, 3.1), in_2pi(0.0, 6.2);
+  for (int i = 0; i < 2000; ++i) {
+    const S a = static_cast<S>(in_pi(gen)), b = static_cast<S>(in_2pi(gen));
+    EXPECT_EQ(angles::ssa(a), a);
+    EXPECT_EQ(angles::wrap_0_2pi(b), b);
+  }
+  EXPECT_TRUE(std::signbit(angles::ssa(S(-0.0))));
+  EXPECT_FALSE(std::signbit(angles::wrap_0_2pi(S(-0.0))));
+  EXPECT_EQ(angles::ssa(pi), pi);
+  EXPECT_EQ(angles::ssa(S(1e-30)), S(1e-30));
+  EXPECT_EQ(angles::ssa(S(-1e-30)), S(-1e-30));
+}
+
+// Beyond 2^27 periods (double) or 2^12 (float) the reduction is by the period of the type alone (as before 1.1.2).
+TYPED_TEST(Angles, ALargeAngleIsReducedByThePeriodOfTheTypeAlone) {
+  using S = TypeParam;
+  const S T = S(2) * more_transformations::detail::pi<S>();
+  const S big[] = {std::is_same<S, double>::value ? S(1e9) : S(3e4), S(-1e16), S(1e18), S(-1e30), S(1e37)};
+  for (const S x : big) {
+    S r = std::fmod(x, T);
+    r = r - (S(0) - (r <= -T / S(2) ? T : S(0)));
+    r = r - (r > T / S(2) ? T : S(0));
+    EXPECT_EQ(angles::ssa(x), r) << "x = " << x;
+    S w = std::fmod(x, T);
+    w = w + (w < S(0) ? T : S(0));
+    w = (w + S(0)) * static_cast<S>(w < T);
+    EXPECT_EQ(angles::wrap_0_2pi(x), w) << "x = " << x;
+  }
+  EXPECT_TRUE(std::isnan(angles::ssa(std::numeric_limits<S>::quiet_NaN())));
+  EXPECT_TRUE(std::isnan(angles::wrap_0_2pi(-std::numeric_limits<S>::infinity())));
 }
 
 TYPED_TEST(Angles, CourseOfSignedZerosAndTheBranchCut) {

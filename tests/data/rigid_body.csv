@@ -1,4 +1,4 @@
-# Test vectors of more_transformations.rigid_body, from the Python library more_transformations 1.1.1.
+# Test vectors of more_transformations.rigid_body, from the Python library more_transformations 1.1.2.
 # Written by tools/generate_vectors.py; do not edit.
 function,options,f32,args,result,result_f32
 transfer_velocity,,1,-3.4605544678887856 9.74553686675851 -3.625783230289665;5.770978716400579 7.3979302339243205 -2.178303869216121;-6.305368863311703 -6.122709021913786 6.276553403100419,29.635828965229138 -12.741309843098897 7.686872267470738,29.635830151563937 -12.741311911568005 7.686872009479885

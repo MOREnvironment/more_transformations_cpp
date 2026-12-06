@@ -1,4 +1,4 @@
-# Test vectors of more_transformations.ecef, from the Python library more_transformations 1.1.1.
+# Test vectors of more_transformations.ecef, from the Python library more_transformations 1.1.2.
 # Written by tools/generate_vectors.py; do not edit.
 #! floor_m f64=5e-08 f32=8.0
 #! kinds bearing_and_range bm

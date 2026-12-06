@@ -3,10 +3,17 @@
 // Angles are in radians unless Unit::deg is given. Course and bearing are measured clockwise from north.
 //
 // Equations:
-// - ssa: the smallest signed angle in (-pi, pi] ((-180, 180]); pi is included and -pi is not. Evaluated as
-//   r = fmod(x, T), then r += T if r <= -T/2 and r -= T if r > T/2, T = 2 pi as a number of the scalar type, so an
-//   angle already in range is returned unchanged and x is not rounded before the reduction.
-// - wrap_0_2pi: fmod(x, T) plus T for a negative remainder, never T itself.
+// - ssa: x - 2 pi k, the smallest signed angle in (-pi, pi] ((-180, 180]); pi is included and -pi is not. In degrees it
+//   is r = fmod(x, 360), then r += 360 if r <= -180 and r -= 360 if r > 180 (exact). In radians it is the reduction by
+//   the true 2 pi in parts (Cody and Waite 1980): r = fmod(x, T) with T the number of type S nearest 2 pi (exact,
+//   x = q T + r), a whole period moved when r - q (2 pi - T) is at or below -pi or above pi, then n (2 pi - T), n the
+//   periods removed, subtracted with 2 pi - T in three parts L1 + L2 + L3 (L1 and L2 have so few bits that n L1 and n
+//   L2 are exact), the rounding errors of the first two subtractions kept (error-free two-sums), one rounding at the
+//   end. The result is the number of type S nearest the exact x - 2 pi k for |q| below 2^27 (double) or 2^12 (float);
+//   beyond, the reduction by T alone. An angle already in range is returned unchanged.
+// - wrap_0_2pi: [0, 2 pi) ([0, 360)). In radians the same reduction in parts: the exact value x - 2 pi k, rounded once;
+//   an exact value that rounds to a number outside the range gives the point of the range nearest it on the circle
+//   (0 for a tiny negative angle). In degrees fmod(x, 360) plus 360 for a negative remainder, never 360 itself.
 // - unwrap: previous + ssa(x - previous).
 // - unwrap_sequence: the cumulative unwrap of a whole sequence, the structure of numpy.unwrap: each step
 //   dx[k] = x[k] - x[k-1] gets the correction ssa(dx[k]) - dx[k] when |dx[k]| is at least half a turn and 0 below it;
@@ -21,6 +28,8 @@
 // - destination: p0 + distance (cos bearing, sin bearing) in the north-east plane.
 //
 // References:
+// - Cody, W. J. and Waite, W. (1980). Software Manual for the Elementary Functions. Prentice-Hall. Chapter 8 (argument
+//   reduction by a constant split into parts).
 // - Fossen, T. I. (2011). Handbook of Marine Craft Hydrodynamics and Motion Control. Wiley. Definition 2.4, p. 39.
 // - Fossen, T. I. (2021). Handbook of Marine Craft Hydrodynamics and Motion Control, 2nd ed. Wiley.
 // - Mardia, K. V. and Jupp, P. E. (2000). Directional Statistics. Wiley. Chapter 2.
@@ -84,6 +93,7 @@ struct PathError3 {
 
 namespace detail {
 
+/// The reduction by a period that is exact in S (degrees): fmod, then one period of correction.
 template <class S>
 S reduce_signed(S x, S period) noexcept {
   const S half = period / S(2);
@@ -99,21 +109,166 @@ S reduce_positive(S x, S period) noexcept {
   return (r + S(0)) * static_cast<S>(r < period);  // never T; nan stays nan
 }
 
+/// The rounded value of v: the compiler may neither fuse the multiplication that made v into a following addition (a
+/// fused multiply-add rounds once where the code below rounds twice) nor move the rounding. Needed for the products
+/// that are not exact; the exact ones (n L1, n L2, 0 and 1 masks) give the same bits fused or not.
 template <class S>
-S period(Unit unit) noexcept {
-  return unit == Unit::rad ? S(2) * more_transformations::detail::pi<S>() : S(360);
+inline S rounded(S v) noexcept {
+#if defined(__GNUC__) && (defined(__x86_64__) || defined(__SSE2_MATH__))
+  __asm__("" : "+x"(v));
+#elif defined(__GNUC__) && defined(__aarch64__)
+  __asm__("" : "+w"(v));
+#elif defined(__GNUC__)
+  __asm__ __volatile__("" : "+m"(v));
+#endif
+  return v;
+}
+
+/// The period 2 pi in parts (Cody and Waite 1980): 2 pi = T + L1 + L2 + L3 to about 2^-170 relative (computed with
+/// 400-bit arithmetic). T is the number of type S nearest 2 pi (double: 2.449e-16 below 2 pi, float: 1.748e-7 above).
+/// L1 and L2 have 26 (double) or 12 (float) significant bits, so n L1 and n L2 are exact for |n| < 2^27 (2^12); L3 is
+/// the rest rounded to S. Q is that limit in whole periods; PI is the S number nearest pi, U the spacing of S at PI.
+/// SPLIT is (U - 2 (pi - PI)) / 2: an exact value -PI + d (d the rounding error of a result that rounds to -PI) is
+/// nearer PI (on the circle) than -PI + U when d < SPLIT. TOP is the largest number of S below 2 pi, HALF_GAP half the
+/// distance from TOP to 2 pi: an exact value above TOP + HALF_GAP is nearer 2 pi (= 0 on the circle) than TOP.
+template <class S>
+struct TwoPi;
+
+template <>
+struct TwoPi<double> {
+  static constexpr double T = 6.283185307179586;  // 2 pi, binary64
+  static constexpr double L1 = 2.4492935728214377e-16;
+  static constexpr double L2 = 2.5473268713939197e-24;
+  static constexpr double L3 = -5.989539619436679e-33;
+  static constexpr double Q = 134217728.0;  // 2^27
+  static constexpr double PI = 3.141592653589793;
+  static constexpr double U = 4.440892098500626e-16;
+  static constexpr double SPLIT = 9.957992501029599e-17;
+  static constexpr double TOP = T;                                    // the largest number below 2 pi
+  static constexpr double HALF_GAP = 0.5 * (2.4492935728214377e-16 + 2.5473268713939197e-24);  // (2 pi - TOP) / 2
+};
+
+template <>
+struct TwoPi<float> {
+  static constexpr float T = 6.2831855f;  // 2 pi, binary32 (6.2831854820251465)
+  static constexpr float L1 = -1.7485581e-07f;
+  static constexpr float L2 = 1.0253132e-11f;
+  static constexpr float L3 = 2.4492937e-16f;
+  static constexpr float Q = 4096.0f;  // 2^12
+  static constexpr float PI = 3.1415927f;
+  static constexpr float U = 2.3841858e-07f;
+  static constexpr float SPLIT = 2.0663207e-07f;
+  static constexpr float TOP = 6.283185f;          // the largest number below 2 pi (6.283185005187988)
+  static constexpr float HALF_GAP = 1.5099580e-07f;  // (2 pi - TOP) / 2
+};
+
+/// ssa in radians: the number of type S nearest x - 2 pi k in (-pi, pi] (see the header). The same operations in the
+/// same order as Python kernels.ssa; the 0/1 masks are the comparisons.
+template <class S>
+S ssa_rad(S angle) noexcept {
+  if constexpr (!std::is_same_v<S, float> && !std::is_same_v<S, double>) {
+    return reduce_signed(angle, S(2) * more_transformations::detail::pi<S>());  // long double: the reduction by T alone
+  } else {
+  using C = TwoPi<S>;
+  const S t_lo = C::L1 + C::L2;  // 2 pi - T to the precision of S: the range decisions
+  constexpr bool t_above = (C::L1 + C::L2) < S(0);  // T above 2 pi (float): pi(S) is above pi
+  // pi(S) is the half turn: ssa(+-pi(S)) = pi(S), as in double (there pi(S) is below pi and the edge rule below gives
+  // it)
+  if constexpr (t_above) {
+    if (angle == C::PI || angle == -C::PI) return C::PI;
+  }
+  const S r0 = std::fmod(angle, C::T);                // exact: angle = q T + r
+  const S q = std::nearbyint((angle - r0) / C::T);    // the whole periods removed, an integer
+  const S small = static_cast<S>(std::abs(q) < C::Q);  // the low part is applied
+  const S qs = q * small;
+  const S lo = S(0.5) * small * t_lo;  // pi = PI + lo, or PI alone for a large angle
+  // c = +1 when the exact value r - q (2 pi - T) is at or below -pi, -1 when it is above pi
+  const S qt = rounded(qs * t_lo);
+  const S c = static_cast<S>((r0 + C::PI) <= qt - lo) * S(1) - static_cast<S>((r0 - C::PI) > qt + lo) * S(1);
+  // r + c T, exact (Sterbenz); r - (+0) keeps r = -0 (r + 0 would give +0)
+  const S r = r0 - (S(0) - c * C::T);
+  // the whole periods removed; 0 for an angle in (-pi, pi]: v below is r = x. The + 0 makes n = +0 where it would be -0
+  // (a negative large angle), which would turn r = -0 into +0
+  const S n = (q - c) * small + S(0);
+  // n L1 is exact; for n = 0 and L1 < 0 (float) it is -0, which would turn r = -0 into +0 in r - p1: take +0
+  const S p1 = t_above ? (n == S(0) ? S(0) : n * C::L1) : n * C::L1;
+  const S s = r - p1;           // error-free two-sum: s + e = r - p1 exactly
+  const S b = s - r;
+  const S e = (r - (s - b)) - (p1 + b);
+  const S p2 = n * C::L2;  // exact
+  const S s2 = s - p2;     // error-free two-sum: s2 + e2 = s - p2 exactly
+  const S b2 = s2 - s;
+  const S e2 = (s - (s2 - b2)) - (p2 + b2);
+  const S p3 = rounded(n * C::L3);
+  // what is left is far below the spacing at the result. The + 0: n L3 = -0 for n = 0 and L3 < 0 (double), and
+  // v = -0 - (-0) would be +0
+  const S tail = ((p3 - e) - e2) + S(0);
+  const S v = s2 - tail;  // one rounding of r - n (L1 + L2 + L3)
+  // v = -PI is out of the range: the nearest point of the range on the circle, from v's rounding error d (the exact
+  // value is v + d; d = 0 for the input -PI itself, which gives pi)
+  const S d = (s2 - v) - tail;
+  const S at = static_cast<S>(v == -C::PI) * S(1);
+  const S to_pi = at * static_cast<S>(d < C::SPLIT);
+  return v - (S(0) - (to_pi * C::T + (at - to_pi) * C::U));  // v - (+0) keeps v = -0
+  }
+}
+
+/// wrap_0_2pi in radians: the number of type S nearest x - 2 pi k in [0, 2 pi) (see the header).
+template <class S>
+S wrap_rad(S angle) noexcept {
+  if constexpr (!std::is_same_v<S, float> && !std::is_same_v<S, double>) {
+    return reduce_positive(angle, S(2) * more_transformations::detail::pi<S>());
+  } else {
+  using C = TwoPi<S>;
+  const S t_lo = C::L1 + C::L2;
+  const S r = std::fmod(angle, C::T);  // exact: angle = q T + r
+  const S q = std::nearbyint((angle - r) / C::T);
+  const S small = static_cast<S>(std::abs(q) < C::Q);
+  const S qs = q * small;
+  S c = static_cast<S>(r < rounded(qs * t_lo)) * S(1);  // the exact value r - q (2 pi - T) is negative: one more period
+  constexpr bool t_above = (C::L1 + C::L2) < S(0);  // T above 2 pi (float)
+  if constexpr (t_above) {
+    // q (2 pi - T) reaches 7e-4 in float, so the exact value r - q (2 pi - T) lies in (-T - 7e-4, T + 7e-4): a second
+    // period more when it is below -2 pi, one less when it is at or above 2 pi (r + T and r - T are exact there)
+    c += static_cast<S>((r + C::T) < rounded((qs - S(1)) * t_lo)) * small;
+    c -= static_cast<S>((r - C::T) >= rounded((qs + S(1)) * t_lo)) * small;
+  }
+  const S a = c * C::T;
+  // error-free two-sum: s0 + e0 = a + r exactly (|a| >= |r| when c = 1; e0 = 0 when c = 0)
+  const S s0 = a + r;
+  const S e0 = r - (s0 - a);
+  const S n = (qs - c) * small;
+  const S p1 = n * C::L1;  // exact (-0 for n = 0 in float: s0 - p1 is then s0 + 0; the final (v + 0) fixes -0)
+  const S s1 = s0 - p1;    // error-free two-sum: s1 + e1 = s0 - p1 exactly
+  const S b = s1 - s0;
+  const S e1 = (s0 - (s1 - b)) - (p1 + b);
+  const S p2 = n * C::L2;  // exact
+  const S s = s1 - p2;     // error-free two-sum: s + e2 = s1 - p2 exactly
+  const S b2 = s - s1;
+  const S e2 = (s1 - (s - b2)) - (p2 + b2);
+  const S p3 = rounded(n * C::L3);
+  const S tail = ((p3 - e1) - e0) - e2;
+  const S v = s - tail;  // one rounding of the exact value
+  // The exact value is in [0, 2 pi) and the range holds the numbers of S up to TOP, the largest below 2 pi (double: T,
+  // float: the one below T, as T is above 2 pi). The point of the range nearest the exact value on the circle is 0
+  // when the value is above TOP + HALF_GAP, that is nearer 2 pi (= 0 on the circle) than TOP. For a large angle (the
+  // period T alone) the sum that rounds to T itself.
+  const S near_two_pi = static_cast<S>(((s - C::TOP) - tail) > C::HALF_GAP) * small +
+                        static_cast<S>(s0 >= C::T) * (S(1) - small);
+  return (v + S(0)) * (S(1) - near_two_pi);
+  }
 }
 
 /// Course of the planar vector (n, e): ssa(atan2(e, n)), 0 for a zero vector of either sign of zero.
 template <class S>
 S course(S n, S e) noexcept {
   const bool nonzero = (n != S(0)) || (e != S(0));
-  return reduce_signed(std::atan2(e, n), period<S>(Unit::rad)) * static_cast<S>(nonzero);
+  return ssa_rad(std::atan2(e, n)) * static_cast<S>(nonzero);
 }
 
 template <class S>
 S apply_wrap(S course, Wrap wrap) noexcept {
-  return wrap == Wrap::signed_ ? course : reduce_positive(course, period<S>(Unit::rad));
+  return wrap == Wrap::signed_ ? course : wrap_rad(course);
 }
 
 /// Indices of the north and east components of a vector given in `frame`.
@@ -150,20 +305,30 @@ Eigen::Matrix<S, N, 1> to_ned(const Eigen::Matrix<S, N, 1>& v, Frame frame) {
 }  // namespace detail
 
 /// Smallest signed angle, in (-pi, pi] or (-180, 180]: ssa(pi) = pi, ssa(-pi) = pi. An angle already in range is
-/// returned unchanged; nan and inf give nan. In radians the period is the number of type S nearest 2 pi, so for
-/// |x| beyond about 1e8 (double) the result differs from a reduction by the true 2 pi; the degree form is exact.
+/// returned unchanged (tiny angles and the sign of zero included); nan and inf give nan. In radians the result is the
+/// number of type S nearest the exact x - 2 pi k with the true 2 pi, for |x| below 2^27 T (8.4e8, double) or 2^12 T
+/// (2.6e4, float), T the number of S nearest 2 pi: x is reduced by T (fmod, exact), a whole period is moved, and the
+/// low part 2 pi - T, carried in three parts, is subtracted with the roundings of the first two subtractions kept and
+/// one final rounding (Cody and Waite 1980, Software Manual for the Elementary Functions, ch. 8). A reduction by T
+/// alone is off by 2 pi - T per period (2.4e-16 in double). Beyond the limit the result is the reduction by T alone.
+/// The range holds the numbers of S above -pi(S) up to pi(S): -pi(S) is out, and an exact result that rounds to it
+/// gives the point of the range nearest it on the circle (pi(S) or the least number above -pi(S)). The degree form is
+/// exact.
 template <class S>
 S ssa(S x, Unit unit = Unit::rad) noexcept {
   more_transformations::detail::check_scalar<S>();
-  return detail::reduce_signed(x, detail::period<S>(unit));
+  return unit == Unit::rad ? detail::ssa_rad(x) : detail::reduce_signed(x, S(360));
 }
 
-/// Angle in [0, 2 pi) or [0, 360); never the period itself (a tiny negative angle, where x + T rounds to T,
-/// gives 0). nan and inf give nan.
+/// Angle in [0, 2 pi) or [0, 360). In radians the number of type S nearest the exact x - 2 pi k, reduced in parts as in
+/// ssa (limits as there; beyond, the reduction by T alone). An exact value that rounds to a number out of the range
+/// gives the point of the range nearest it on the circle: 0 for a tiny negative angle (wrap_0_2pi(-1e-20) is 0), and
+/// in double wrap_0_2pi(2 pi(S)) = 2 pi(S), which is below 2 pi. In degrees fmod plus 360 for a negative remainder,
+/// never 360 itself. -0 gives +0; nan and inf give nan.
 template <class S>
 S wrap_0_2pi(S x, Unit unit = Unit::rad) noexcept {
   more_transformations::detail::check_scalar<S>();
-  return detail::reduce_positive(x, detail::period<S>(unit));
+  return unit == Unit::rad ? detail::wrap_rad(x) : detail::reduce_positive(x, S(360));
 }
 
 /// Continuous angle: previous + ssa(x - previous), the value congruent to x within a half turn of previous.

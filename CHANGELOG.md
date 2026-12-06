@@ -4,6 +4,48 @@ The major and minor version of this library are those of the Python library more
 release mirrors; the patch number counts releases of the C++ package alone. Each entry names the Python release that
 the test vectors in `tests/data` come from (the CI job `vectors` pins it).
 
+## 1.1.1 (2026-12-07)
+
+Mirrors Python 1.1.2 (the angle reduction by the true `2 pi`). No function changes its signature; returned values change
+by rounding-level amounts for angles outside the range, and at two edges (below).
+
+### Fixed
+- `angles::ssa` and `angles::wrap_0_2pi` in radians (and so `course_of`, `bearing_and_range` and the other functions
+  that wrap through them) reduced by the number of type `S` nearest `2 pi`, `T`, which is `2.449e-16` below `2 pi` in
+  double (and `1.748e-7` above it in float). For an angle outside the range the result was off by that much per period:
+  more than half an ulp for every double result below 4 in magnitude (`ssa(3.529911371762259)` gave
+  `-2.7532739354173272`, the exact value is `-2.7532739354173277`), and by up to about `2e10` ulps near 0 (`ssa(fl(2
+  pi))` gave 0, the exact value is `-2.449e-16`). They now reduce by the true `2 pi` in parts (Cody and Waite 1980):
+  `fmod` by `T` (exact), a whole period moved (exact), and the low part `2 pi - T`, carried in three parts (two with so
+  few bits that `n L1` and `n L2` are exact), the first two subtracted with their roundings kept (error-free two-sums),
+  then one rounding. The result is the number of type `S` nearest the exact `x - 2 pi k` for `|x|` below `2^27 T`
+  (`8.4e8`, double) or `2^12 T` (`2.6e4`, float); beyond, the reduction by `T` alone is kept (the bits of 1.1.0). An
+  angle already in range is returned unchanged, as before (the sign of zero included). The degree forms are unchanged
+  (exact).
+- double: the same operations in the same order and the same constants as Python 1.1.2 (`kernels.ssa`,
+  `kernels.wrap_0_2pi`): the results are bit-identical to Python 1.1.2 (checked on 112 014 inputs, in range, one and
+  many periods out, up to `1e12`, near `k 2 pi` for random `k` below `2^27` and their neighbours, `+-0`; at `-O2` and at
+  `-O3 -march=native -ffp-contract=fast`). Python 1.1.2 itself is checked against 200-bit values. The products that are
+  not exact are rounded through `detail::rounded`, an empty `asm` statement on GCC and Clang, so that a compiler that
+  contracts `a * b + c` into a fused multiply-add (`-ffp-contract=fast`, the GCC default on a target with FMA) cannot
+  change the bits; the library does not set `-ffp-contract` for its users.
+- float: the same algorithm with binary32 constants (`T = 6.2831855`, `L1` and `L2` with 12 significant bits, `L3` the
+  rest, the large-angle limit `2^12` periods). The result is the binary32 nearest the exact value (checked against
+  200-bit values on 20 014 inputs below `2^12` periods, in range, many periods out and near `k 2 pi`: 0 wrong apart from
+  the half-turn rule below). As binary32 `2 pi` is above `2 pi`, `q (2 pi - T)` reaches `7e-4` and `wrap_0_2pi` may need
+  a second period more or one less (done); `ssa(+-pi)` stays `pi` (the half turn).
+- `ssa`: the range holds the numbers above `-pi(S)` up to `pi(S)` (`ssa(-pi) = pi`, unchanged). An exact result that
+  rounds to `-pi(S)` now gives the point of the range nearest it on the circle (double: `pi(S)` or
+  `-3.1415926535897927`; `ssa(nextafter(pi, 4))` is `-3.1415926535897927`).
+- `wrap_0_2pi`: in double `fl(2 pi)` is below `2 pi` and so in `[0, 2 pi)`: `wrap_0_2pi(fl(2 pi))` is `fl(2 pi)` (it was
+  0). An exact value nearer `2 pi` than the largest number of `S` below `2 pi` still gives 0 (`wrap_0_2pi(-1e-20)` is 0;
+  in float `wrap_0_2pi(-6.8e-8f)` is 0).
+
+### Tests
+- `tests/test_angles.cpp`: the exact values of Python 1.1.2 for double, exact float values (200-bit), the in-range
+  identity, the large-angle form. Vectors regenerated from Python 1.1.2 (`angles.csv`, `geodesic.csv`; the other files
+  differ only in the version comment). CI pins `PYTHON_RELEASE` to `1.1.2`.
+
 ## 1.1.0 (2026-12-06)
 
 Mirrors Python 1.1.1 (public API). Python 1.1.0 was not mirrored on its own: its additions are the compile-ready

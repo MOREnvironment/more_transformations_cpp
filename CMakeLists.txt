@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(more_transformations_cpp VERSION 1.1.0 LANGUAGES CXX)
+project(more_transformations_cpp VERSION 1.1.1 LANGUAGES CXX)
 
 include(CMakePackageConfigHelpers)
 include(GNUInstallDirs)

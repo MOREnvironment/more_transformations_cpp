@@ -1,4 +1,4 @@
-# Test vectors of more_transformations.magnetic, from the Python library more_transformations 1.1.1.
+# Test vectors of more_transformations.magnetic, from the Python library more_transformations 1.1.2.
 # Written by tools/generate_vectors.py; do not edit.
 function,options,f32,args,result,result_f32
 declination,date=2010.0,1,63.4;10.4;20.0,1.646500561083408,1.6465003783107224
