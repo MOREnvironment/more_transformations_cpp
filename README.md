@@ -1,4 +1,4 @@
-# more_transformations_cpp
+# [more_transformations_cpp](https://morenvironment.github.io/more_transformations_cpp/)
 
 **Coordinate frame, attitude and geodetic transformations for marine robotics, in modern C++.**
 
@@ -280,9 +280,15 @@ The tests use GoogleTest, with one test file per module. Every function is teste
 To regenerate the reference vectors from the Python release, and check them against the committed files:
 
 ```bash
-python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.1.1
+python3 -m venv /tmp/vectors && /tmp/vectors/bin/pip install more-transformations==1.1.2
 /tmp/vectors/bin/python -I tools/generate_vectors.py --out /tmp/regenerated
 python3 tools/check_vectors.py /tmp/regenerated
+```
+
+The documentation site is built with Doxygen from this README and the public headers; warnings are errors:
+
+```bash
+doxygen docs/Doxyfile   # writes docs/_build/html
 ```
 
 The check fails if the set of files differs, or if any header, row count, function, option or flag differs. It also
@@ -312,10 +318,11 @@ Apache License 2.0. See [LICENSE](LICENSE).
 
 | Academic Title | Author | GitHub | E-mail | Organization |
 | :--- | :---: | :---: | :---: | :---: |
-| PhD Candidate | Enio Krizman | [@kr1zzo](https://github.com/kr1zzo) | enio.krizman@ntnu.no / krizman.enio@outlook.com | NTNU |
+| PhD Candidate | Enio Krizman | [\@kr1zzo](https://github.com/kr1zzo) | enio.krizman@ntnu.no / krizman.enio@outlook.com | NTNU |
 
-#### [&copy; Centre of Excellence in Maritime Robotics and Technologies for Sustainable Blue Economy, 2026.](https://marble.eu/)
+### [&copy; Centre of Excellence in Maritime Robotics and Technologies for Sustainable Blue Economy, 2026.](https://marble.eu/)
 <img src="assets/marble.png" alt="MARBLE" width="250"/>
 
-#### [&copy; Norwegian University of Science and Technology, Department of Marine Technology, 2026.](https://www.ntnu.no/imt)
+### [&copy; Norwegian University of Science and Technology, Department of Marine Technology, 2026.](https://www.ntnu.no/imt)
 <img src="assets/ntnu.png" alt="NTNU" width="240"/>
+

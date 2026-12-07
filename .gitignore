@@ -3,3 +3,4 @@ install/
 log/
 prefix/
 __pycache__/
+docs/_build/

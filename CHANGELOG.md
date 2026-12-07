@@ -46,6 +46,11 @@ by rounding-level amounts for angles outside the range, and at two edges (below)
   identity, the large-angle form. Vectors regenerated from Python 1.1.2 (`angles.csv`, `geodesic.csv`; the other files
   differ only in the version comment). CI pins `PYTHON_RELEASE` to `1.1.2`.
 
+### Documentation
+- A documentation site, https://morenvironment.github.io/more_transformations_cpp/: Doxygen over the README and the
+  public headers (`docs/Doxyfile`), built on every push with warnings as errors and published to GitHub
+  Pages for each `v*` tag (`.github/workflows/docs.yml`), as for the Python library.
+
 ## 1.1.0 (2026-12-06)
 
 Mirrors Python 1.1.1 (public API). Python 1.1.0 was not mirrored on its own: its additions are the compile-ready
