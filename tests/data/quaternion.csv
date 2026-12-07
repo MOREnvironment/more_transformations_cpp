@@ -1,4 +1,4 @@
-# Test vectors of more_transformations.quaternion, from the Python library more_transformations 1.1.2.
+# Test vectors of more_transformations.quaternion, from the Python library more_transformations 1.1.3.
 # Written by tools/generate_vectors.py; do not edit.
 function,options,f32,args,result,result_f32
 normalize,,1,0.9 0.1 -0.3 0.2,0.9233805168766387 0.10259783520851541 -0.3077935056255462 0.20519567041703082,0.9233805090715749 0.10259783858802751 -0.3077935234082171 0.20519567717605502

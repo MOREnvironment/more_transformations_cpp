@@ -6,8 +6,21 @@ the test vectors in `tests/data` come from (the CI job `vectors` pins it).
 
 ## 1.1.1 (2026-12-07)
 
-Mirrors Python 1.1.2 (the angle reduction by the true `2 pi`). No function changes its signature; returned values change
-by rounding-level amounts for angles outside the range, and at two edges (below).
+Mirrors Python 1.1.3: the angle reduction by the true `2 pi` (Python 1.1.2) and the two options of Python 1.1.3. No
+existing call changes its meaning; returned values change by rounding-level amounts for angles outside the range, and
+at two edges (below).
+
+### Added
+- `angles::circular_mean(x, weights, signed_weights = false)`: with `signed_weights` true the weights may have either
+  sign (Python `signed_weights=True`). The sigma-point weights of the unscented transform can be negative, and the mean
+  of an angle is then the direction of the signed weighted resultant (Julier and Uhlmann 2004, sec. III-A, eqs. 8-9,
+  p. 405). The weights are scaled by their largest magnitude, and the direction counts as undefined when the resultant
+  length is at most `1e-12 sum(|w|)`; for non-negative weights these are the operations of 1.1.0, so the bits are too.
+- `attitude_determination::pitch_heading_from_baseline(b_ned, b_body, length)`: the true baseline length [m] (Python
+  `length=`). The down component of `b_ned` is taken at that length, `b_d length / |b_ned|`, so the measured baseline
+  is used for its direction only and the result does not depend on its measured length (Teunissen 2010, eq. 2,
+  p. 435; sec. 1, p. 434). Throws `std::invalid_argument` if `length` is not finite and positive or `b_ned` is zero.
+  The two-argument form is unchanged.
 
 ### Fixed
 - `angles::ssa` and `angles::wrap_0_2pi` in radians (and so `course_of`, `bearing_and_range` and the other functions
@@ -43,8 +56,10 @@ by rounding-level amounts for angles outside the range, and at two edges (below)
 
 ### Tests
 - `tests/test_angles.cpp`: the exact values of Python 1.1.2 for double, exact float values (200-bit), the in-range
-  identity, the large-angle form. Vectors regenerated from Python 1.1.2 (`angles.csv`, `geodesic.csv`; the other files
-  differ only in the version comment). CI pins `PYTHON_RELEASE` to `1.1.2`.
+  identity, the large-angle form; the signed-weight mean (scaled unscented weights, rotation equivariance, the same bits
+  for non-negative weights, all weights negative). `tests/test_attitude_determination.cpp`: the true length recovers the
+  angles from a baseline measured 3 % long or short, and its errors.
+- Vectors regenerated from Python 1.1.3, with cases for both options. CI pins `PYTHON_RELEASE` to `1.1.3`.
 
 ### Documentation
 - A documentation site, https://morenvironment.github.io/more_transformations_cpp/: Doxygen over the README and the

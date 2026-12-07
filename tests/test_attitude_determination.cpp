@@ -51,7 +51,8 @@ mt_test::Table<S> table() {
        }},
       {"pitch_heading_from_baseline",
        [](const A& a) {
-         const auto r = ad::pitch_heading_from_baseline(a.x(0), a.x(1));
+         const auto r = a.has("length") ? ad::pitch_heading_from_baseline(a.x(0), a.x(1), S(a.num("length", 0.0)))
+                                         : ad::pitch_heading_from_baseline(a.x(0), a.x(1));
          return out(r.theta, r.psi);
        }},
   };
@@ -238,4 +239,27 @@ TYPED_TEST(Attitude, BaselinePitchAndHeadingRoundTrip) {
       EXPECT_LE(std::abs(r.theta), std::abs(S(theta)) + tol);
     }
   EXPECT_THROW(ad::pitch_heading_from_baseline(Vec3<S>::Ones().eval(), Vec3<S>(S(0), S(1), S(0)).eval()), std::invalid_argument);
+}
+
+TYPED_TEST(Attitude, PitchHeadingWithTheTrueLengthUsesTheMeasuredDirectionOnly) {
+  using S = TypeParam;
+  const S tol = S(500) * eps<S>();
+  const S theta = S(-0.3), psi = S(2.9);
+  const Vec3<S> bb(S(2), S(0.3), S(-0.4));
+  const S L = bb.norm();
+  const Vec3<S> bn = rotations::Rz(psi) * rotations::Ry(theta) * bb;
+  // a measured length off by +-3 %: with the true length the angles are those of the exact baseline
+  for (double k : {0.97, 1.0, 1.03}) {
+    const auto r = ad::pitch_heading_from_baseline((S(k) * bn).eval(), bb, L);
+    EXPECT_NEAR(r.theta, theta, tol);
+    EXPECT_NEAR(more_transformations::angles::ssa(r.psi - psi), S(0), tol);
+  }
+  // without the length a longer measurement moves the pitch
+  const auto off = ad::pitch_heading_from_baseline((S(1.03) * bn).eval(), bb);
+  EXPECT_GT(std::abs(off.theta - theta), S(1e-3));
+  for (S bad : {S(0), S(-1), std::numeric_limits<S>::infinity(), std::numeric_limits<S>::quiet_NaN()})
+    EXPECT_THROW(ad::pitch_heading_from_baseline(bn, bb, bad), std::invalid_argument);
+  EXPECT_THROW(ad::pitch_heading_from_baseline(Vec3<S>::Zero().eval(), bb, L), std::invalid_argument);
+  // the body baseline is checked first, as in the form without length
+  EXPECT_THROW(ad::pitch_heading_from_baseline(bn, Vec3<S>(S(0), S(1), S(0)).eval(), L), std::invalid_argument);
 }

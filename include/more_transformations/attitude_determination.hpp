@@ -126,6 +126,35 @@ Mat4<T> quest_k_matrix(const Eigen::Matrix<T, 3, Eigen::Dynamic>& w, const Eigen
   return K;
 }
 
+// Throws if b_body lies along the body y axis (to rounding); see pitch_heading_from_baseline.
+template <class S>
+void check_baseline_body(const Vec3<S>& bb) {
+  // Conditioning of a = atan2(bz, bx): a component error of eps |b| (the rounding a baseline carries from the product
+  // that made it) moves a by up to eps |b| / r, r = hypot(bx, bz). Once r <= 16 eps |b| (16 = a few ulp of that
+  // product, eps of binary64) the error of a is of the order of a radian, so a, and with it theta and psi, are
+  // rounding noise. The test also covers r = 0 and b_body = 0. It is a decision, not a value: it is taken in double
+  // from the exact input, whatever the scalar type.
+  const double bx_w = static_cast<double>(bb(0)), by_w = static_cast<double>(bb(1)), bz_w = static_cast<double>(bb(2));
+  if (std::hypot(bx_w, bz_w) <=
+      16.0 * std::numeric_limits<double>::epsilon() * std::sqrt(bx_w * bx_w + by_w * by_w + bz_w * bz_w))
+    throw std::invalid_argument("b_body lies along the body y axis (to rounding): the pitch is not determined");
+}
+
+// Pitch and heading from the baseline b_ned, with b_d its down component (measured, or at the true length), and the
+// same baseline b_body, checked by check_baseline_body.
+template <class S>
+PitchHeading<S> pitch_heading(const Vec3<S>& bn, const Vec3<S>& bb, S b_d) {
+  namespace d = more_transformations::detail;
+  const S bx = bb(0), by = bb(1), bz = bb(2);
+  const S r = std::hypot(bx, bz);
+  const S a = std::atan2(bz, bx);
+  const S s = std::asin(std::min(std::max(b_d / r, S(-1)), S(1)));
+  const S th1 = angles::ssa(a - s), th2 = angles::ssa(a - d::pi<S>() + s);
+  const S theta = std::abs(th1) <= std::abs(th2) ? th1 : th2;
+  const S psi = angles::ssa(std::atan2(bn(1), bn(0)) - std::atan2(by, bx * std::cos(theta) + bz * std::sin(theta)));
+  return {theta, psi};
+}
+
 }  // namespace detail
 
 /// Optimal rotation between two sets of paired vectors (Wahba's problem), W ~ R V with equal weights, by Davenport's
@@ -270,26 +299,31 @@ typename D::Scalar tilt_compensated_heading(const Eigen::MatrixBase<D>& m, typen
 template <class D1, class D2>
 PitchHeading<typename D1::Scalar> pitch_heading_from_baseline(const Eigen::MatrixBase<D1>& b_ned,
                                                               const Eigen::MatrixBase<D2>& b_body) {
+  using S = typename D1::Scalar;
+  namespace d = more_transformations::detail;
+  const Vec3<S> bn = d::vec<3>(b_ned, "b_ned"), bb = d::vec<3>(b_body, "b_body");
+  detail::check_baseline_body(bb);
+  return detail::pitch_heading<S>(bn, bb, bn(2));
+}
+
+/// Pitch and heading from a two-antenna baseline whose true length is known [m]: the measurement b_ned is used for
+/// its direction only. The down component of the unit vector b_ned / |b_ned| times the true length,
+/// b_d length / |b_ned|, enters the pitch equation in place of the measured b_d, whose length carries the receiver
+/// noise (Teunissen 2010, eq. 2, p. 435; the a priori known baseline length of the GNSS compass, sec. 1, p. 434).
+/// The result then does not depend on the measured length. Otherwise as the form without length. Throws
+/// std::invalid_argument also if length is not finite and positive, or b_ned is zero (no direction to scale).
+template <class D1, class D2>
+PitchHeading<typename D1::Scalar> pitch_heading_from_baseline(const Eigen::MatrixBase<D1>& b_ned,
+                                                              const Eigen::MatrixBase<D2>& b_body,
+                                                              typename D1::Scalar length) {
   namespace d = more_transformations::detail;
   using S = typename D1::Scalar;
   const Vec3<S> bn = d::vec<3>(b_ned, "b_ned"), bb = d::vec<3>(b_body, "b_body");
-  const S bx = bb(0), by = bb(1), bz = bb(2);
-  // Conditioning of a = atan2(bz, bx): a component error of eps |b| (the rounding a baseline carries from the product
-  // that made it) moves a by up to eps |b| / r, r = hypot(bx, bz). Once r <= 16 eps |b| (16 = a few ulp of that
-  // product, eps of binary64) the error of a is of the order of a radian, so a, and with it theta and psi, are
-  // rounding noise. The test also covers r = 0 and b_body = 0. It is a decision, not a value: it is taken in double
-  // from the exact input, whatever the scalar type.
-  const double bx_w = static_cast<double>(bx), by_w = static_cast<double>(by), bz_w = static_cast<double>(bz);
-  if (std::hypot(bx_w, bz_w) <=
-      16.0 * std::numeric_limits<double>::epsilon() * std::sqrt(bx_w * bx_w + by_w * by_w + bz_w * bz_w))
-    throw std::invalid_argument("b_body lies along the body y axis (to rounding): the pitch is not determined");
-  const S r = std::hypot(bx, bz);
-  const S a = std::atan2(bz, bx);
-  const S s = std::asin(std::min(std::max(bn(2) / r, S(-1)), S(1)));
-  const S th1 = angles::ssa(a - s), th2 = angles::ssa(a - d::pi<S>() + s);
-  const S theta = std::abs(th1) <= std::abs(th2) ? th1 : th2;
-  const S psi = angles::ssa(std::atan2(bn(1), bn(0)) - std::atan2(by, bx * std::cos(theta) + bz * std::sin(theta)));
-  return {theta, psi};
+  detail::check_baseline_body(bb);
+  if (!(std::isfinite(length) && length > S(0))) throw std::invalid_argument("length must be finite and positive");
+  const S n = std::sqrt(bn(0) * bn(0) + bn(1) * bn(1) + bn(2) * bn(2));
+  if (n == S(0)) throw std::invalid_argument("b_ned is zero: its direction, and so the scaled down component, is undefined");
+  return detail::pitch_heading<S>(bn, bb, bn(2) * length / n);  // the down component at the true length
 }
 
 }  // namespace more_transformations::attitude_determination

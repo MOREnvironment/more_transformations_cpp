@@ -89,8 +89,8 @@ jobs:
         env:
           # The Python release whose public API this C++ release mirrors, as named in CHANGELOG.md. It is not always
           # major.minor.0: C++ 1.1.0 mirrors Python 1.1.1 (unwrap_sequence exists from there; the 1.1.0 kernels have
-          # no C++ counterpart), C++ 1.1.1 mirrors Python 1.1.2 (the angle reduction by the true 2 pi). Change it with the release, together with the test vectors in tests/data.
-          PYTHON_RELEASE: "1.1.2"
+          # no C++ counterpart), C++ 1.1.1 mirrors Python 1.1.3 (the angle reduction by the true 2 pi of 1.1.2, the two options of 1.1.3). Change it with the release, together with the test vectors in tests/data.
+          PYTHON_RELEASE: "1.1.3"
         run: |
           python -m venv /tmp/vectors
           /tmp/vectors/bin/pip install "more-transformations==${PYTHON_RELEASE}"

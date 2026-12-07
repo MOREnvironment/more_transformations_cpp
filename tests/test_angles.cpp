@@ -25,7 +25,8 @@ mt_test::Table<S> table() {
       {"unwrap_sequence", [](const A& a) { return out(angles::unwrap_sequence(a.x(0), a.unit())); }},
       {"circular_mean",
        [](const A& a) {
-         return out(a.count() == 1 ? angles::circular_mean(a.x(0)) : angles::circular_mean(a.x(0), a.x(1)));
+         return out(a.count() == 1 ? angles::circular_mean(a.x(0))
+                                   : angles::circular_mean(a.x(0), a.x(1), a.opt("signed_weights", "False") == "True"));
        }},
       {"course_of", [](const A& a) { return out(angles::course_of(a.x(0), a.frame(), a.wrap())); }},
       {"bearing_and_range",
@@ -315,6 +316,36 @@ TYPED_TEST(Angles, CircularMeanAcrossTheWrapAndItsErrors) {
   EXPECT_THROW(angles::circular_mean(x, VX::Ones(3)), std::invalid_argument);
   std::vector<S> samples{S(0.1), S(0.2), S(0.3)};
   EXPECT_NEAR(angles::circular_mean(Eigen::Map<const VX>(samples.data(), 3)), S(0.2), S(1e-6));
+}
+
+TYPED_TEST(Angles, CircularMeanWithSignedWeightsIsTheDirectionOfTheSignedWeightedResultant) {
+  using S = TypeParam;
+  using VX = Eigen::Matrix<S, Eigen::Dynamic, 1>;
+  const S pi = more_transformations::detail::pi<S>();
+  // the scaled unscented transform, n = 3, alpha = 0.5, kappa = 0: lambda = alpha^2 n - n = -2.25, so
+  // W0 = lambda / (n + lambda) = -3 and Wi = 1 / (2 (n + lambda)) = 2/3 for the six other points
+  VX w(7), x(7);
+  w << S(-3), S(2) / S(3), S(2) / S(3), S(2) / S(3), S(2) / S(3), S(2) / S(3), S(2) / S(3);
+  const S mu = S(3.0), d1 = S(0.2), d2 = S(0.35), d3 = S(0.1);
+  x << mu, mu + d1, mu - d1, mu + d2, mu - d2, mu + d3, mu - d3;
+  for (Eigen::Index i = 0; i < x.size(); ++i) x(i) = angles::ssa(x(i));
+  const S m = angles::circular_mean(x, w, true);
+  EXPECT_NEAR(m, mu, S(64) * std::numeric_limits<S>::epsilon());  // symmetric points: the centre, across the wrap
+  // rotation equivariance: turning every angle by c turns the mean by c
+  for (double c : {-2.0, 0.5, 1.7}) {
+    VX xc(7);
+    for (Eigen::Index i = 0; i < x.size(); ++i) xc(i) = angles::ssa(x(i) + S(c));
+    EXPECT_NEAR(angles::ssa(angles::circular_mean(xc, w, true) - (m + S(c))), S(0), S(64) * std::numeric_limits<S>::epsilon());
+  }
+  // non-negative weights: the same bits as without the option
+  VX wp(7);
+  wp << S(1), S(0.5), S(2), S(0), S(3), S(0.25), S(1);
+  EXPECT_EQ(angles::circular_mean(x, wp, true), angles::circular_mean(x, wp));
+  // all weights negative: the resultant points the other way
+  VX z = VX::Zero(2), wn(2);
+  wn << S(-1), S(-1);
+  EXPECT_EQ(angles::circular_mean(z, wn, true), pi);
+  EXPECT_THROW(angles::circular_mean(x, w), std::invalid_argument);  // a negative weight needs the option
 }
 
 TYPED_TEST(Angles, PlanarRoundTrips) {

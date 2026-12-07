@@ -281,6 +281,12 @@ def cases_angles(mt: Any) -> list[Case]:
         c.append(Case("circular_mean", [x, w]))
     for _ in range(5):
         c.append(Case("circular_mean", [rng.uniform(-PI, PI, 6), rng.uniform(0.0, 3.0, 6)]))
+    signed = {"signed_weights": True}
+    for x, w in (([0.0, 0.0], [-1.0, -1.0]), ([0.1, 0.2], [1.0, -1.0]), ([3.0, -3.0, 0.1], [-3.0, 2.0, 2.0]),
+                 ([0.0, PI], [1.0, -1.0]), ([0.0, 0.5], [-1e308, 1e308]), ([0.0, 1.0], [3.0, 1.0])):
+        c.append(Case("circular_mean", [x, w], signed))
+    for _ in range(5):  # sigma-point weights of either sign
+        c.append(Case("circular_mean", [rng.uniform(-PI, PI, 7), rng.uniform(-3.0, 3.0, 7)], signed))
     for v, o in (([0.0, 1.0], {}), ([1.0, 0.0], {"frame": "ENU"}), ([0.0, -1.0], {"wrap": "positive"}),
                  ([0.0, -1.0], {}), ([4.0, 3.0], {"frame": "ENU"}), ([-1.0, -0.0], {}), ([-0.0, 0.0], {}),
                  ([-0.0, -0.0], {}), ([0.0, -0.0], {}), ([1.0, 2.0, 3.0, 4.0], {}), ([2.0, 1.0, 0.5], {}),
@@ -941,6 +947,16 @@ def cases_attitude_determination(mt: Any) -> list[Case]:
         # difference of two angles whose second argument is cos(theta) ~ 0, a rounding of the pitch decides its sign
         gimbal = bb[1] == 0.0 and abs(bn[2]) >= np.hypot(bb[0], bb[2])
         c.append(Case("pitch_heading_from_baseline", [np.array(bn), np.array(bb)], single=not gimbal))
+    for k in range(15):  # the true length: the measured baseline is used for its direction only
+        theta, psi = rng.uniform(-1.3, 1.3), rng.uniform(-PI, PI)
+        bb = rng.uniform(-3, 3, 3)
+        bn = mt.rotations.Rz(psi) @ mt.rotations.Ry(theta) @ bb
+        c.append(Case("pitch_heading_from_baseline", [bn * rng.uniform(0.95, 1.05), bb], {"length": float(np.linalg.norm(bb))}))
+        c.append(Case("pitch_heading_from_baseline", [rng.uniform(-3, 3, 3), bb], {"length": float(rng.uniform(0.5, 5.0))}))
+    for bn, L in (([0.0, 0.0, 0.0], 1.0), ([1.0, 2.0, 3.0], 0.0), ([1.0, 2.0, 3.0], -2.0), ([1.0, 2.0, 3.0], float("inf")),
+                  ([1.0, 2.0, 3.0], float("nan")), ([0.0, 0.0, 5.0], 1.0), ([0.0, 0.0, -5.0], 1.0)):
+        c.append(Case("pitch_heading_from_baseline", [np.array(bn), np.array([2.0, 0.5, 0.0])], {"length": L}))
+    c.append(Case("pitch_heading_from_baseline", [np.ones(3), np.array([0.0, 1.0, 0.0])], {"length": 1.0}))
     c.append(Case("pitch_heading_from_baseline", [np.ones(4), np.ones(3)]))
     c.append(Case("pitch_heading_from_baseline", [np.ones(3), np.ones(2)]))
     return c

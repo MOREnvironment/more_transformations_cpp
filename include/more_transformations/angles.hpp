@@ -370,29 +370,38 @@ Eigen::Matrix<typename D::Scalar, Eigen::Dynamic, 1> unwrap_sequence(const Eigen
 
 /// Circular weighted mean of angles [rad], in (-pi, pi] (Mardia and Jupp 2000, ch. 2).
 ///
-/// The weights are divided by their largest value first (the mean is unchanged, the sums stay finite). When the
-/// resultant length is at most 1e-12 sum(w) (scaled to the precision of S), for example for [0, pi], or all weights
+/// The weights are divided by their largest magnitude first (the mean is unchanged, the sums stay finite). When the
+/// resultant length is at most 1e-12 sum(|w|) (scaled to the precision of S), for example for [0, pi], or all weights
 /// are zero, the direction is undefined and 0 is returned. One mean per call.
-/// Throws std::invalid_argument for an empty x, weights of another size than x, or a negative weight.
+///
+/// signed_weights: accept weights of either sign. The sigma-point weights of the unscented transform "can be positive
+/// or negative", and the statistics of a function of the state are the weighted sums of its values at the sigma points
+/// (Julier and Uhlmann 2004, sec. III-A, eqs. 8-9, p. 405); the mean of an angle is then the atan2 of the weighted
+/// sums of its sine and cosine, the direction of the weighted resultant. With non-negative weights both settings give
+/// the same result.
+/// Throws std::invalid_argument for an empty x, weights of another size than x, or a negative weight when
+/// signed_weights is false.
 template <class DX, class DW>
-typename DX::Scalar circular_mean(const Eigen::MatrixBase<DX>& x, const Eigen::MatrixBase<DW>& weights) {
+typename DX::Scalar circular_mean(const Eigen::MatrixBase<DX>& x, const Eigen::MatrixBase<DW>& weights,
+                                  bool signed_weights = false) {
   using S = typename DX::Scalar;
   static_assert(std::is_same<S, typename DW::Scalar>::value, "angles and weights must have one scalar type");
   more_transformations::detail::check_scalar<S>();
   if (x.size() == 0) throw std::invalid_argument("circular_mean needs at least one angle");
   if (weights.size() != x.size()) throw std::invalid_argument("weights must have as many elements as x");
-  S w_max = weights(0);  // the largest weight; a nan weight makes it nan, and then no weight is used
+  S w_max = std::abs(weights(0));  // the largest |w|; a nan weight makes it nan, and then no weight is used
   for (Eigen::Index i = 0; i < weights.size(); ++i) {
     const S w = weights(i);
-    if (w < S(0)) throw std::invalid_argument("weights must be non-negative");
-    if (std::isnan(w) || w > w_max) w_max = w;
+    if (!signed_weights && w < S(0))
+      throw std::invalid_argument("weights must be non-negative (signed_weights = true accepts either sign)");
+    if (std::isnan(w) || std::abs(w) > w_max) w_max = std::abs(w);
   }
   S sum_s = S(0), sum_c = S(0), sum_w = S(0);
   for (Eigen::Index i = 0; i < x.size(); ++i) {
     const S w = w_max > S(0) ? weights(i) / w_max : S(0);  // scale-free mean
     sum_s += w * std::sin(x(i));
     sum_c += w * std::cos(x(i));
-    sum_w += w;
+    sum_w += std::abs(w);  // sum(w) for non-negative weights
   }
   const bool defined = std::hypot(sum_s, sum_c) > more_transformations::detail::rounding_tol<S>(1e-12) * sum_w;
   return defined ? ssa(std::atan2(sum_s, sum_c)) : S(0);
